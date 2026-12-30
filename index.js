@@ -18,6 +18,16 @@ function save() {
 }
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const ask = (q) => rl.question(q);
+const confirmar = async (pregunta, palabra) => (await ask(pregunta)).trim().toUpperCase() === palabra;
+const clientes = () => Object.values(db.clientes);
+const conectado = () => ready && !exit;
+const invitado = c => !!(c.envio || c.intento);
+const obtenerChat = async c => c.chatId || (await client.getNumberId(c.telefono))?._serialized;
+function leerPlantilla(archivo, porDefecto) {
+  const texto = fs.existsSync(archivo) ? fs.readFileSync(archivo, 'utf8').trim() : porDefecto;
+  if (!texto) throw new Error('El mensaje está vacío: ' + path.basename(archivo));
+  return texto;
+}
 const client = new Client({ authStrategy: new LocalAuth({ dataPath: path.join(root, '.wwebjs_auth') }) });
 let ready = false;
 let started = false;
@@ -43,7 +53,7 @@ async function importar() {
     rows = fs.readFileSync(full, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).filter(x => x.trim()).map(x => x.split(';', 2));
   }
   let added = 0, invalid = 0, dupe = 0;
-  if ((await ask('¿Todos estos clientes autorizaron mensajes de asistencia? Escribe SI: ')).trim().toUpperCase() !== 'SI') return;
+  if (!await confirmar('¿Todos estos clientes autorizaron mensajes de asistencia? Escribe SI: ', 'SI')) return;
   for (const [tel, nombre] of rows) {
     const n = numero(tel);
     if (!n) { invalid++; continue; }
@@ -56,16 +66,15 @@ async function importar() {
 }
 const defaultMsg = '¡Hola, {nombre}! Estamos confirmando tu asistencia a nuestro evento.\n\nResponde 1 si asistirás o 2 si no podrás asistir.\nSi no deseas recibir mensajes, responde BAJA.\n¡Gracias!';
 async function enviar() {
-  const pending = Object.values(db.clientes).filter(c => c.estado === 'Por enviar' && c.autorizado);
+  const pending = clientes().filter(c => c.estado === 'Por enviar' && c.autorizado);
   if (!pending.length) return console.log('No hay clientes nuevos pendientes.');
   const messagePath = path.join(root, 'mensaje.txt');
-  const plantilla = fs.existsSync(messagePath) ? fs.readFileSync(messagePath, 'utf8').trim() : defaultMsg;
-  if (!plantilla) throw new Error('El mensaje está vacío.');
+  const plantilla = leerPlantilla(messagePath, defaultMsg);
   console.log('\nVista previa:\n' + textoMensaje(plantilla, pending[0].nombre));
   console.log('\nDestinatarios:', pending.length);
-  if ((await ask('Escribe ENVIAR para confirmar el envío: ')).trim() !== 'ENVIAR') return;
+  if (!await confirmar('Escribe ENVIAR para confirmar el envío: ', 'ENVIAR')) return;
   for (const c of pending) {
-    if (!ready || exit) break;
+    if (!conectado()) break;
     if (c.estado !== 'Por enviar' || !c.autorizado) continue;
     try {
       const id = await client.getNumberId(c.telefono);
@@ -99,43 +108,51 @@ const mensajesSeguimiento = {
 function plantillaSeguimiento(estado) {
   const config = mensajesSeguimiento[estado];
   const archivo = path.join(dir, config.archivo);
-  const texto = fs.existsSync(archivo) ? fs.readFileSync(archivo, 'utf8').trim() : config.texto;
-  if (!texto) throw new Error('El mensaje de seguimiento está vacío: ' + config.archivo);
-  return texto;
+  return leerPlantilla(archivo, config.texto);
 }
 function puedeResponder(c, estado = c.estado) {
   return c.autorizado === true && c.estado === estado && !!mensajesSeguimiento[estado] &&
-    !!(c.envio || c.intento) && !c.seguimientos?.[estado];
+    invitado(c) && !c.seguimientos?.[estado];
 }
-async function enviarSeguimiento(c, estado) {
-  if (!db.autoRespuesta || !ready || exit || !puedeResponder(c, estado)) return;
+// Los envíos de seguimiento y ubicación comparten la misma cola y registro
+// para impedir duplicados incluso cuando llegan varias respuestas juntas.
+async function enviarRegistrado(c, { permitido, mensaje, registrar, etiqueta }) {
+  if (!conectado() || !permitido()) return;
   try {
-    const mensaje = textoMensaje(plantillaSeguimiento(estado), c.nombre);
-    const chatId = c.chatId || (await client.getNumberId(c.telefono))?._serialized;
-    if (!chatId || !ready || exit || !db.autoRespuesta || !puedeResponder(c, estado)) return;
-    c.seguimientos ??= {};
-    c.seguimientos[estado] = { resultado: 'En proceso', fecha: new Date().toISOString() };
+    const texto = mensaje();
+    const chatId = await obtenerChat(c);
+    if (!chatId || !conectado() || !permitido()) return;
+    const registro = { resultado: 'En proceso', fecha: new Date().toISOString() };
+    registrar(registro);
     save();
     try {
-      await client.sendMessage(chatId, mensaje);
-      c.seguimientos[estado].resultado = 'Enviado';
-      console.log('Respuesta automática enviada:', c.telefono, '→', estado);
+      await client.sendMessage(chatId, texto);
+      registro.resultado = 'Enviado';
+      console.log(etiqueta + ' enviado:', c.telefono);
     } catch (error) {
-      c.seguimientos[estado].resultado = 'Revisar envío';
-      c.seguimientos[estado].error = String(error.message || error);
-      console.error('Seguimiento pendiente de revisión:', c.telefono, error.message);
+      registro.resultado = 'Revisar envío';
+      registro.error = String(error.message || error);
+      console.error(etiqueta + ' pendiente de revisión:', c.telefono, registro.error);
     }
     save();
   } catch (error) {
-    console.error('No se pudo preparar el seguimiento:', error.message);
+    console.error('No se pudo preparar ' + etiqueta.toLowerCase() + ':', error.message);
   }
 }
-function programarSeguimiento(c, estado = c.estado) {
-  colaSeguimiento = colaSeguimiento.then(() => enviarSeguimiento(c, estado)).catch(console.error);
+function encolarEnvio(c, config) {
+  colaSeguimiento = colaSeguimiento.then(() => enviarRegistrado(c, config)).catch(console.error);
   return colaSeguimiento;
 }
+function programarSeguimiento(c, estado = c.estado) {
+  return encolarEnvio(c, {
+    permitido: () => db.autoRespuesta && puedeResponder(c, estado),
+    mensaje: () => textoMensaje(plantillaSeguimiento(estado), c.nombre),
+    registrar: registro => { (c.seguimientos ??= {})[estado] = registro; },
+    etiqueta: 'Agradecimiento (' + estado + ')'
+  });
+}
 async function activarRespuestas() {
-  const candidatos = Object.values(db.clientes);
+  const candidatos = clientes();
   // Recuperar respuestas textuales claras que la versión anterior marcó para revisión.
   let recuperados = 0;
   for (const c of candidatos) {
@@ -149,21 +166,20 @@ async function activarRespuestas() {
   console.log('No asistirán: ' + plantillaSeguimiento('No asistirá'));
   console.log('Clientes ya registrados sin agradecimiento del bot:', previos.length);
   console.log('Si ya agradeciste manualmente, el bot no puede saberlo.');
-  if ((await ask('Escribe ACTIVAR para responder automáticamente a las nuevas respuestas: ')).trim().toUpperCase() !== 'ACTIVAR') return;
+  if (!await confirmar('Escribe ACTIVAR para responder automáticamente a las nuevas respuestas: ', 'ACTIVAR')) return;
   db.autoRespuesta = true;
   save();
-  if (previos.length && (await ask('¿Enviar también a quienes ya respondieron? Escribe SI: ')).trim().toUpperCase() === 'SI') {
+  if (previos.length && await confirmar('¿Enviar también a quienes ya respondieron? Escribe SI: ', 'SI')) {
     for (const c of previos) {
-      if (!ready || exit || !db.autoRespuesta) break;
+      if (!conectado() || !db.autoRespuesta) break;
       await programarSeguimiento(c);
     }
   }
   console.log('Respuestas automáticas activadas.');
 }
 
-
 function puedeEnviarUbicacion(c) {
-  return c.autorizado === true && c.estado === 'Confirmado' && !!(c.envio || c.intento) && !c.ubicacionEnvio;
+  return c.autorizado === true && c.estado === 'Confirmado' && invitado(c) && !c.ubicacionEnvio;
 }
 function mensajeUbicacion(enlace) {
   return '¡Le compartimos la ubicación del evento! 📍\n\n' + enlace + '\n\n¡Le esperamos!';
@@ -174,30 +190,13 @@ function enlaceValido(valor) {
     return url.protocol === 'https:' && ['maps.app.goo.gl', 'www.google.com', 'maps.google.com', 'google.com'].includes(url.hostname) && !url.username && !url.password;
   } catch { return false; }
 }
-async function enviarUbicacion(c) {
-  if (!ready || exit || !db.autoUbicacion || !enlaceValido(db.enlaceUbicacion) || !puedeEnviarUbicacion(c)) return;
-  try {
-    const chatId = c.chatId || (await client.getNumberId(c.telefono))?._serialized;
-    if (!chatId || !ready || exit || !db.autoUbicacion || !puedeEnviarUbicacion(c)) return;
-    c.ubicacionEnvio = { resultado: 'En proceso', fecha: new Date().toISOString() };
-    save();
-    try {
-      await client.sendMessage(chatId, mensajeUbicacion(db.enlaceUbicacion));
-      c.ubicacionEnvio.resultado = 'Enviado';
-      console.log('Ubicación enviada:', c.telefono);
-    } catch (error) {
-      c.ubicacionEnvio.resultado = 'Revisar envío';
-      c.ubicacionEnvio.error = String(error.message || error);
-      console.error('Revisar envío de ubicación:', c.telefono, error.message);
-    }
-    save();
-  } catch (error) {
-    console.error('No se pudo preparar la ubicación:', error.message);
-  }
-}
 function programarUbicacion(c) {
-  colaSeguimiento = colaSeguimiento.then(() => enviarUbicacion(c)).catch(console.error);
-  return colaSeguimiento;
+  return encolarEnvio(c, {
+    permitido: () => db.autoUbicacion && enlaceValido(db.enlaceUbicacion) && puedeEnviarUbicacion(c),
+    mensaje: () => mensajeUbicacion(db.enlaceUbicacion),
+    registrar: registro => { c.ubicacionEnvio = registro; },
+    etiqueta: 'Ubicación'
+  });
 }
 async function activarUbicacion() {
   let enlace = db.enlaceUbicacion;
@@ -206,18 +205,17 @@ async function activarUbicacion() {
     if (!enlaceValido(enlace)) return console.log('Enlace inválido. Usa un enlace HTTPS de Google Maps.');
   }
   console.log('\nVista previa:\n' + mensajeUbicacion(enlace));
-  console.log('Confirmados sin envío de ubicación:', Object.values(db.clientes).filter(puedeEnviarUbicacion).length);
-  if ((await ask('Escribe ENVIAR para compartir la ubicación a los confirmados actuales y futuros: ')).trim().toUpperCase() !== 'ENVIAR') return;
+  console.log('Confirmados sin envío de ubicación:', clientes().filter(puedeEnviarUbicacion).length);
+  if (!await confirmar('Escribe ENVIAR para compartir la ubicación a los confirmados actuales y futuros: ', 'ENVIAR')) return;
   db.enlaceUbicacion = enlace;
   db.autoUbicacion = true;
   save();
-  for (const c of Object.values(db.clientes)) {
-    if (!ready || exit || !db.autoUbicacion) break;
+  for (const c of clientes()) {
+    if (!conectado() || !db.autoUbicacion) break;
     if (puedeEnviarUbicacion(c)) await programarUbicacion(c);
   }
   console.log('Ubicación automática activada para nuevas confirmaciones.');
 }
-
 
 function buscarRespuestaHistorica(mensajes, cliente) {
   const inicio = Date.parse(cliente.intento || cliente.envio);
@@ -238,23 +236,23 @@ function buscarRespuestaHistorica(mensajes, cliente) {
   return encontrada;
 }
 function estadoRecuperable(c) {
-  return ['Revisar respuesta', 'Pendiente de respuesta'].includes(c.estado) && c.autorizado && !!(c.envio || c.intento);
+  return ['Revisar respuesta', 'Pendiente de respuesta'].includes(c.estado) && c.autorizado && invitado(c);
 }
-async function recuperarRespuestas(automatico = false, clientes = null) {
+async function recuperarRespuestas(automatico = false, seleccion = null) {
   if (automatico && !db.autoRecuperacion) return;
-  const pendientes = (clientes || Object.values(db.clientes)).filter(estadoRecuperable);
+  const pendientes = (seleccion || clientes()).filter(estadoRecuperable);
   if (!pendientes.length) { if (!automatico) console.log('No hay clientes en revisión ni pendientes de respuesta.'); return; }
   console.log('Revisando historial de', pendientes.length, 'clientes; no se enviarán mensajes.');
   const propuestas = [];
   let errores = 0;
   for (const c of pendientes) {
-    if (!ready || exit || (automatico && !db.autoRecuperacion)) break;
+    if (!conectado() || (automatico && !db.autoRecuperacion)) break;
     const estadoAnterior = c.estado;
     const fechaAnterior = c.fechaRespuesta;
     const textoAnterior = c.texto;
     if (!estadoRecuperable(c)) continue;
     try {
-      const chatId = c.chatId || (await client.getNumberId(c.telefono))?._serialized;
+      const chatId = await obtenerChat(c);
       if (!chatId) continue;
       const chat = await client.getChatById(chatId);
       const mensajes = await chat.fetchMessages({ limit: 100, fromMe: false });
@@ -274,8 +272,8 @@ async function recuperarRespuestas(automatico = false, clientes = null) {
     respuesta: resultado.texto, fecha: resultado.fecha
   })));
   console.log('Propuestas:', propuestas.length, '| Sin propuesta:', pendientes.length - propuestas.length, '| Errores:', errores);
-  if (!ready || exit || (automatico && !db.autoRecuperacion)) return;
-  if (!automatico && (await ask('Revisa la tabla. Escribe RECUPERAR para aplicar los cambios: ')).trim().toUpperCase() !== 'RECUPERAR') return;
+  if (!conectado() || (automatico && !db.autoRecuperacion)) return;
+  if (!automatico && !await confirmar('Revisa la tabla. Escribe RECUPERAR para aplicar los cambios: ', 'RECUPERAR')) return;
   let aplicados = 0;
   for (const {c, resultado, estadoAnterior, fechaAnterior, textoAnterior} of propuestas) {
     if (!estadoRecuperable(c) || c.estado !== estadoAnterior ||
@@ -297,7 +295,7 @@ function programarRecuperacion(automatico = false, clientes = null) {
 }
 async function activarRecuperacion() {
   console.log('Solo se consultarán los chats de clientes en revisión o pendientes, y se recuperarán respuestas claras. No se enviarán mensajes.');
-  if ((await ask('Escribe ACTIVAR para recuperar confirmaciones automáticamente: ')).trim().toUpperCase() !== 'ACTIVAR') return;
+  if (!await confirmar('Escribe ACTIVAR para recuperar confirmaciones automáticamente: ', 'ACTIVAR')) return;
   db.autoRecuperacion = true;
   save();
   await programarRecuperacion(true);
@@ -321,37 +319,47 @@ async function exportar() {
   s.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
   s.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF206D57' } };
   s.views = [{ state: 'frozen', ySplit: 1 }];
-  Object.values(db.clientes).forEach(c => s.addRow({ ...c, seguimientoSi: c.seguimientos?.['Confirmado']?.resultado || '', seguimientoNo: c.seguimientos?.['No asistirá']?.resultado || '', ubicacion: c.ubicacionEnvio?.resultado || '' }));
+  clientes().forEach(c => s.addRow({ ...c, seguimientoSi: c.seguimientos?.['Confirmado']?.resultado || '', seguimientoNo: c.seguimientos?.['No asistirá']?.resultado || '', ubicacion: c.ubicacionEnvio?.resultado || '' }));
   const dest = path.join(dir, 'asistencia.xlsx');
   await book.xlsx.writeFile(dest);
   console.log('Reporte guardado:', dest);
 }
 function resumen() {
   const stats = {};
-  for (const c of Object.values(db.clientes)) stats[c.estado] = (stats[c.estado] || 0) + 1;
+  for (const c of clientes()) stats[c.estado] = (stats[c.estado] || 0) + 1;
   console.table(stats);
 }
+function pausar(campo, nombre) {
+  db[campo] = false;
+  save();
+  console.log(nombre + ' pausada.');
+}
+const opciones = {
+  1: ['Importar clientes', importar],
+  2: ['Enviar confirmación', enviar],
+  3: ['Ver resumen', resumen],
+  4: ['Exportar Excel', exportar],
+  5: ['Salir', cerrar],
+  6: ['Activar respuestas automáticas y atender respuestas anteriores', activarRespuestas],
+  7: ['Pausar respuestas automáticas', () => pausar('autoRespuesta', 'Respuesta automática')],
+  8: ['Enviar ubicación a confirmados y activar ubicación automática', activarUbicacion],
+  9: ['Pausar ubicación automática', () => pausar('autoUbicacion', 'Ubicación automática')],
+  10: ['Recuperar confirmaciones desde historial (manual)', () => programarRecuperacion()],
+  11: ['Activar recuperación automática', activarRecuperacion],
+  12: ['Pausar recuperación automática', () => pausar('autoRecuperacion', 'Recuperación automática')]
+};
 async function menu() {
-  while (ready && !exit) {
-    console.log('\n1. Importar clientes\n2. Enviar confirmación\n3. Ver resumen\n4. Exportar Excel\n5. Salir\n6. Activar respuestas automáticas y atender respuestas anteriores\n7. Pausar respuestas automáticas\n8. Enviar ubicación a confirmados y activar ubicación automática\n9. Pausar ubicación automática\n10. Recuperar confirmaciones desde historial (manual)\n11. Activar recuperación automática\n12. Pausar recuperación automática\nEl bot registra las respuestas mientras esté abierto.');
+  while (conectado()) {
+    console.log('\n' + Object.entries(opciones).map(([n, opcion]) => n + '. ' + opcion[0]).join('\n'));
+    console.log('El bot registra las respuestas mientras esté abierto.');
     console.log('Respuestas automáticas:', db.autoRespuesta ? 'ACTIVAS' : 'PAUSADAS');
     console.log('Ubicación automática:', db.autoUbicacion ? 'ACTIVA' : 'PAUSADA');
     console.log('Recuperación automática:', db.autoRecuperacion ? 'ACTIVA' : 'PAUSADA');
     let opt;
     try { opt = (await ask('Opción: ')).trim(); } catch { break; }
     try {
-      if (opt === '1') await importar();
-      else if (opt === '2') await enviar();
-      else if (opt === '3') resumen();
-      else if (opt === '4') await exportar();
-      else if (opt === '5') { await cerrar(); break; }
-      else if (opt === '6') await activarRespuestas();
-      else if (opt === '7') { db.autoRespuesta = false; save(); console.log('Respuestas automáticas pausadas.'); }
-      else if (opt === '8') await activarUbicacion();
-      else if (opt === '9') { db.autoUbicacion = false; save(); console.log('Ubicación automática pausada.'); }
-      else if (opt === '10') await programarRecuperacion();
-      else if (opt === '11') await activarRecuperacion();
-      else if (opt === '12') { db.autoRecuperacion = false; save(); console.log('Recuperación automática pausada.'); }
+      if (Object.hasOwn(opciones, opt)) await opciones[opt][1]();
+      else console.log('Opción inválida.');
     } catch (e) { console.error(e.message); }
   }
 }
@@ -361,7 +369,7 @@ async function cerrar() {
   await client.destroy().catch(() => {});
   process.exit(0);
 }
-for (const c of Object.values(db.clientes)) {
+for (const c of clientes()) {
   if (c.estado === 'En proceso') c.estado = 'Revisar envío';
   if (c.ubicacionEnvio?.resultado === 'En proceso') c.ubicacionEnvio.resultado = 'Revisar envío';
   for (const seguimiento of Object.values(c.seguimientos || {})) {
@@ -384,7 +392,7 @@ client.on('disconnected', reason => { ready = false; console.log('Desconectado:'
 client.on('message', async m => {
   if (!m || m.fromMe || m.from.endsWith('@g.us') || m.from === 'status@broadcast') return;
   try {
-    const direct = Object.values(db.clientes).find(c => c.chatId === m.from);
+    const direct = clientes().find(c => c.chatId === m.from);
     let c = direct;
     if (!c) {
       const contact = await m.getContact();
