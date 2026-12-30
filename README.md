@@ -1,1 +1,25 @@
 # BotConfirmacion
+
+Bot local para confirmar asistencia de clientes de WhatsApp Business. No incluye datos personales ni credenciales.
+
+## Inicio rápido (Windows)
+1. Instala Node.js 22 o superior.
+2. Abre una terminal dentro del repositorio y ejecuta `npm install`.
+3. Copia `clientes.ejemplo.txt` a `clientes.txt` y escribe tus números autorizados, uno por línea. Puedes incluir nombre después de punto y coma.
+4. Opcional: copia `mensaje.ejemplo.txt` a `mensaje.txt` y cambia el mensaje por el de tu empresa; usa `{nombre}` para personalizar.
+5. Ejecuta `npm start`. Escanea el QR desde WhatsApp Business > Dispositivos vinculados > Vincular dispositivo.
+6. Opción 1: importa clientes. Opción 2: revisa la vista previa y confirma el envío. Opción 3: consulta resultados. Opción 4: exporta a `datos/asistencia.xlsx`. Mantén la PC y el bot abiertos para registrar respuestas.
+
+## Importar Excel
+También puedes usar `clientes.xlsx` con la primera hoja y encabezados `Telefono` y `Nombre` (opcional). Guarda los teléfonos como texto, con código de país. Los dominicanos de 10 dígitos (809, 829, 849) se normalizan automáticamente.
+
+## Respuestas y protección
+- 1 / Sí: confirmado; 2 / No: no asistirá; BAJA: exclusión permanente en este registro.
+- Otras respuestas se marcan para revisión manual. No se reenvían mensajes a clientes existentes.
+- Ante una interrupción, los envíos ambiguos quedan en revisión; no se reintentan automáticamente.
+- El registro y la sesión se guardan localmente y se excluyen de Git. No subas listados, códigos QR ni archivos de autenticación.
+- Esta versión gestiona una campaña. Las respuestas deben llegar mientras el bot está conectado; revisa manualmente las recibidas cuando estaba apagado.
+- Usa solo clientes que dieron permiso. No es una integración oficial de Meta: cambios de WhatsApp pueden interrumpirla y existe riesgo de restricción o suspensión del número empresarial. No hay garantía de entrega ni protección frente a bloqueos. Para operación empresarial estable, usa WhatsApp Business Platform oficial y plantillas aprobadas cuando corresponda.
+- Prueba primero con tu propio número autorizado antes de enviar a clientes.
+
+`npm test` ejecuta pruebas unitarias sin conectarse a WhatsApp.
