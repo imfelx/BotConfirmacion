@@ -1,0 +1,8 @@
+¡Hola, {nombre}! Estamos confirmando tu asistencia a nuestro evento.
+
+Por favor, responde:
+1. Sí, asistiré.
+2. No podré asistir.
+
+Si no deseas recibir mensajes, responde BAJA.
+¡Gracias!
