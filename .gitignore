@@ -1,0 +1,12 @@
+node_modules/
+.wwebjs_auth/
+.wwebjs_cache/
+.env
+.env.*
+datos/
+clientes.txt
+clientes.xlsx
+mensaje.txt
+*.xlsx
+*.csv
+*.log
