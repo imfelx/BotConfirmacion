@@ -22,6 +22,7 @@ const client = new Client({ authStrategy: new LocalAuth({ dataPath: path.join(ro
 let ready = false;
 let started = false;
 let exit = false;
+let colaSeguimiento = Promise.resolve();
 
 async function importar() {
   const file = (await ask('Archivo [clientes.txt o clientes.xlsx]: ')).trim() || 'clientes.txt';
@@ -89,6 +90,76 @@ async function enviar() {
     }
   }
 }
+
+const mensajesSeguimiento = {
+  'Confirmado': { archivo: 'respuesta-si.txt', texto: '¡Muchas gracias por confirmar su asistencia! Nos alegra contar con su presencia. ¡Le esperamos!' },
+  'No asistirá': { archivo: 'respuesta-no.txt', texto: 'Gracias por informarnos. Esperamos contar con su presencia en una próxima ocasión.' }
+};
+function plantillaSeguimiento(estado) {
+  const config = mensajesSeguimiento[estado];
+  const archivo = path.join(dir, config.archivo);
+  const texto = fs.existsSync(archivo) ? fs.readFileSync(archivo, 'utf8').trim() : config.texto;
+  if (!texto) throw new Error('El mensaje de seguimiento está vacío: ' + config.archivo);
+  return texto;
+}
+function puedeResponder(c, estado = c.estado) {
+  return c.autorizado === true && c.estado === estado && !!mensajesSeguimiento[estado] &&
+    !!(c.envio || c.intento) && !c.seguimientos?.[estado];
+}
+async function enviarSeguimiento(c, estado) {
+  if (!db.autoRespuesta || !ready || exit || !puedeResponder(c, estado)) return;
+  try {
+    const mensaje = textoMensaje(plantillaSeguimiento(estado), c.nombre);
+    const chatId = c.chatId || (await client.getNumberId(c.telefono))?._serialized;
+    if (!chatId || !ready || exit || !db.autoRespuesta || !puedeResponder(c, estado)) return;
+    c.seguimientos ??= {};
+    c.seguimientos[estado] = { resultado: 'En proceso', fecha: new Date().toISOString() };
+    save();
+    try {
+      await client.sendMessage(chatId, mensaje);
+      c.seguimientos[estado].resultado = 'Enviado';
+      console.log('Respuesta automática enviada:', c.telefono, '→', estado);
+    } catch (error) {
+      c.seguimientos[estado].resultado = 'Revisar envío';
+      c.seguimientos[estado].error = String(error.message || error);
+      console.error('Seguimiento pendiente de revisión:', c.telefono, error.message);
+    }
+    save();
+  } catch (error) {
+    console.error('No se pudo preparar el seguimiento:', error.message);
+  }
+}
+function programarSeguimiento(c, estado = c.estado) {
+  colaSeguimiento = colaSeguimiento.then(() => enviarSeguimiento(c, estado)).catch(console.error);
+  return colaSeguimiento;
+}
+async function activarRespuestas() {
+  const candidatos = Object.values(db.clientes);
+  // Recuperar respuestas textuales claras que la versión anterior marcó para revisión.
+  let recuperados = 0;
+  for (const c of candidatos) {
+    if (c.estado !== 'Revisar respuesta' || !c.fechaRespuesta || !c.autorizado || !c.envio) continue;
+    const estado = respuesta(c.texto);
+    if (mensajesSeguimiento[estado]) { c.estado = estado; recuperados++; }
+  }
+  if (recuperados) save();
+  const previos = candidatos.filter(c => puedeResponder(c));
+  console.log('\nConfirmados: ' + plantillaSeguimiento('Confirmado'));
+  console.log('No asistirán: ' + plantillaSeguimiento('No asistirá'));
+  console.log('Clientes ya registrados sin agradecimiento del bot:', previos.length);
+  console.log('Si ya agradeciste manualmente, el bot no puede saberlo.');
+  if ((await ask('Escribe ACTIVAR para responder automáticamente a las nuevas respuestas: ')).trim().toUpperCase() !== 'ACTIVAR') return;
+  db.autoRespuesta = true;
+  save();
+  if (previos.length && (await ask('¿Enviar también a quienes ya respondieron? Escribe SI: ')).trim().toUpperCase() === 'SI') {
+    for (const c of previos) {
+      if (!ready || exit || !db.autoRespuesta) break;
+      await programarSeguimiento(c);
+    }
+  }
+  console.log('Respuestas automáticas activadas.');
+}
+
 async function exportar() {
   const book = new ExcelJS.Workbook();
   const s = book.addWorksheet('Asistencia');
@@ -98,12 +169,14 @@ async function exportar() {
     { header: 'Estado', key: 'estado', width: 26 },
     { header: 'Enviado', key: 'envio', width: 30 },
     { header: 'Respuesta', key: 'texto', width: 45 },
-    { header: 'Fecha respuesta', key: 'fechaRespuesta', width: 30 }
+    { header: 'Fecha respuesta', key: 'fechaRespuesta', width: 30 },
+    { header: 'Seguimiento de asistencia', key: 'seguimientoSi', width: 27 },
+    { header: 'Seguimiento de no asistencia', key: 'seguimientoNo', width: 27 }
   ];
   s.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
   s.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF206D57' } };
   s.views = [{ state: 'frozen', ySplit: 1 }];
-  Object.values(db.clientes).forEach(c => s.addRow(c));
+  Object.values(db.clientes).forEach(c => s.addRow({ ...c, seguimientoSi: c.seguimientos?.['Confirmado']?.resultado || '', seguimientoNo: c.seguimientos?.['No asistirá']?.resultado || '' }));
   const dest = path.join(dir, 'asistencia.xlsx');
   await book.xlsx.writeFile(dest);
   console.log('Reporte guardado:', dest);
@@ -115,7 +188,8 @@ function resumen() {
 }
 async function menu() {
   while (ready && !exit) {
-    console.log('\n1. Importar clientes\n2. Enviar confirmación\n3. Ver resumen\n4. Exportar Excel\n5. Salir\nEl bot registra las respuestas mientras esté abierto.');
+    console.log('\n1. Importar clientes\n2. Enviar confirmación\n3. Ver resumen\n4. Exportar Excel\n5. Salir\n6. Activar respuestas automáticas y atender respuestas anteriores\n7. Pausar respuestas automáticas\nEl bot registra las respuestas mientras esté abierto.');
+    console.log('Respuestas automáticas:', db.autoRespuesta ? 'ACTIVAS' : 'PAUSADAS');
     let opt;
     try { opt = (await ask('Opción: ')).trim(); } catch { break; }
     try {
@@ -124,6 +198,8 @@ async function menu() {
       else if (opt === '3') resumen();
       else if (opt === '4') await exportar();
       else if (opt === '5') { await cerrar(); break; }
+      else if (opt === '6') await activarRespuestas();
+      else if (opt === '7') { db.autoRespuesta = false; save(); console.log('Respuestas automáticas pausadas.'); }
     } catch (e) { console.error(e.message); }
   }
 }
@@ -135,6 +211,9 @@ async function cerrar() {
 }
 for (const c of Object.values(db.clientes)) {
   if (c.estado === 'En proceso') c.estado = 'Revisar envío';
+  for (const seguimiento of Object.values(c.seguimientos || {})) {
+    if (seguimiento.resultado === 'En proceso') seguimiento.resultado = 'Revisar envío';
+  }
 }
 save();
 client.on('qr', qr => {
@@ -161,12 +240,19 @@ client.on('message', async m => {
     const status = respuesta(m.body);
     if (c.estado === 'Baja') return;
     if (status !== 'Baja' && !c.envio && c.estado !== 'En proceso') return;
+    if (status === 'Revisar respuesta' && mensajesSeguimiento[c.estado]) {
+      // Un saludo, agradecimiento o pregunta posterior no invalida la asistencia registrada.
+      c.ultimoTexto = m.body;
+      save();
+      return;
+    }
     c.estado = status;
     if (status === 'Baja') c.autorizado = false;
     c.texto = m.body;
     c.fechaRespuesta = new Date().toISOString();
     save();
     console.log('\nRespuesta:', c.telefono, '→', status);
+    if (db.autoRespuesta && mensajesSeguimiento[status]) await programarSeguimiento(c, status);
   } catch (e) { console.error('No se pudo registrar respuesta:', e.message); }
 });
 process.on('SIGINT', cerrar);
