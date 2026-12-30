@@ -32,6 +32,9 @@ Puedes personalizar los textos creando `datos/respuesta-si.txt` y `datos/respues
 ## Ubicación del evento
 Selecciona la opción 8, pega el enlace HTTPS de Google Maps y revisa el mensaje. Escribe ENVIAR para compartir la ubicación con quienes confirmaron y activar el envío a nuevas confirmaciones. El enlace se conserva localmente en el registro, no en el repositorio. La opción 9 pausa nuevos envíos de ubicación. Se guarda un estado independiente del agradecimiento; no se envía a quienes rechazaron, no han respondido o pidieron la baja. Los envíos inciertos quedan para revisión. El Excel incluye la columna Ubicación.
 
+## Recuperar respuestas
+La opción 10 revisa hasta 100 mensajes entrantes accesibles por conversación, solo de clientes marcados para revisión. Ignora mensajes anteriores al intento de invitación y busca la última respuesta clara; respeta cualquier baja. Presenta una tabla de cambios propuestos y pide escribir RECUPERAR antes de guardar. No envía agradecimientos ni ubicaciones como parte de la recuperación. Las respuestas ambiguas, no disponibles o que no se pueden consultar siguen en revisión. Usa las opciones 6 y 8 si deseas hacer seguimientos no enviados posteriormente.
+
 ## Respuestas y protección
 - 1 / Sí: confirmado; 2 / No: no asistirá; BAJA: exclusión permanente en este registro.
 - Otras respuestas se marcan para revisión manual. No se reenvían mensajes a clientes existentes.
