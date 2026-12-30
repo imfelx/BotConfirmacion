@@ -9,8 +9,8 @@ function numero(valor) {
 function respuesta(texto) {
   const t = String(texto ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[.!¡¿?]+$/g, '').trim();
   if (['baja', 'stop', 'cancelar suscripcion', 'no contactar'].includes(t)) return 'Baja';
-  if (['1', 'si', 'confirmo', 'si asistire', 'si, asistire', 'asistire', 'confirmado'].includes(t)) return 'Confirmado';
-  if (['2', 'no', 'no asistire', 'no podre asistir', 'no, no podre asistir'].includes(t)) return 'No asistirá';
+  if (['1', 'si', 'confirmo', 'si asistire', 'si, asistire', 'asistire', 'confirmado', 'si voy', 'si, voy', 'voy', 'si ire', 'ire', 'si voy a asistir', 'confirmo mi asistencia'].includes(t)) return 'Confirmado';
+  if (['2', 'no', 'no asistire', 'no podre asistir', 'no, no podre asistir', 'no voy', 'no ire', 'no voy a asistir', 'no podre ir'].includes(t)) return 'No asistirá';
   return 'Revisar respuesta';
 }
 function textoMensaje(plantilla, nombre) {
