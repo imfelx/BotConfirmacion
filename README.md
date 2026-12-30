@@ -29,6 +29,9 @@ La opción 6 muestra los textos, permite activar los agradecimientos automático
 
 Puedes personalizar los textos creando `datos/respuesta-si.txt` y `datos/respuesta-no.txt` (archivos privados ignorados por Git). Usa `{nombre}` si lo necesitas. El reporte Excel incluye el estado de ambos seguimientos.
 
+## Ubicación del evento
+Selecciona la opción 8, pega el enlace HTTPS de Google Maps y revisa el mensaje. Escribe ENVIAR para compartir la ubicación con quienes confirmaron y activar el envío a nuevas confirmaciones. El enlace se conserva localmente en el registro, no en el repositorio. La opción 9 pausa nuevos envíos de ubicación. Se guarda un estado independiente del agradecimiento; no se envía a quienes rechazaron, no han respondido o pidieron la baja. Los envíos inciertos quedan para revisión. El Excel incluye la columna Ubicación.
+
 ## Respuestas y protección
 - 1 / Sí: confirmado; 2 / No: no asistirá; BAJA: exclusión permanente en este registro.
 - Otras respuestas se marcan para revisión manual. No se reenvían mensajes a clientes existentes.
