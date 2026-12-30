@@ -237,27 +237,31 @@ function buscarRespuestaHistorica(mensajes, cliente) {
   }
   return encontrada;
 }
+function estadoRecuperable(c) {
+  return ['Revisar respuesta', 'Pendiente de respuesta'].includes(c.estado) && c.autorizado && !!(c.envio || c.intento);
+}
 async function recuperarRespuestas(automatico = false, clientes = null) {
   if (automatico && !db.autoRecuperacion) return;
-  const pendientes = (clientes || Object.values(db.clientes)).filter(c => c.estado === 'Revisar respuesta' && c.autorizado && !!(c.envio || c.intento));
-  if (!pendientes.length) { if (!automatico) console.log('No hay respuestas en revisión.'); return; }
+  const pendientes = (clientes || Object.values(db.clientes)).filter(estadoRecuperable);
+  if (!pendientes.length) { if (!automatico) console.log('No hay clientes en revisión ni pendientes de respuesta.'); return; }
   console.log('Revisando historial de', pendientes.length, 'clientes; no se enviarán mensajes.');
   const propuestas = [];
   let errores = 0;
   for (const c of pendientes) {
     if (!ready || exit || (automatico && !db.autoRecuperacion)) break;
+    const estadoAnterior = c.estado;
     const fechaAnterior = c.fechaRespuesta;
     const textoAnterior = c.texto;
-    if (c.estado !== 'Revisar respuesta' || !c.autorizado) continue;
+    if (!estadoRecuperable(c)) continue;
     try {
       const chatId = c.chatId || (await client.getNumberId(c.telefono))?._serialized;
       if (!chatId) continue;
       const chat = await client.getChatById(chatId);
       const mensajes = await chat.fetchMessages({ limit: 100, fromMe: false });
       const resultado = buscarRespuestaHistorica(mensajes, c);
-      if (resultado && c.estado === 'Revisar respuesta' && c.autorizado &&
+      if (resultado && estadoRecuperable(c) && c.estado === estadoAnterior &&
           c.fechaRespuesta === fechaAnterior && c.texto === textoAnterior) {
-        propuestas.push({ c, resultado, fechaAnterior, textoAnterior });
+        propuestas.push({ c, resultado, estadoAnterior, fechaAnterior, textoAnterior });
       }
     } catch (e) {
       errores++;
@@ -273,8 +277,8 @@ async function recuperarRespuestas(automatico = false, clientes = null) {
   if (!ready || exit || (automatico && !db.autoRecuperacion)) return;
   if (!automatico && (await ask('Revisa la tabla. Escribe RECUPERAR para aplicar los cambios: ')).trim().toUpperCase() !== 'RECUPERAR') return;
   let aplicados = 0;
-  for (const {c, resultado, fechaAnterior, textoAnterior} of propuestas) {
-    if (c.estado !== 'Revisar respuesta' || !c.autorizado ||
+  for (const {c, resultado, estadoAnterior, fechaAnterior, textoAnterior} of propuestas) {
+    if (!estadoRecuperable(c) || c.estado !== estadoAnterior ||
         c.fechaRespuesta !== fechaAnterior || c.texto !== textoAnterior) continue;
     c.ultimoTexto = c.texto;
     c.estado = resultado.estado;
@@ -292,7 +296,7 @@ function programarRecuperacion(automatico = false, clientes = null) {
   return colaRecuperacion;
 }
 async function activarRecuperacion() {
-  console.log('Solo se consultarán los chats de clientes en revisión y se recuperarán respuestas claras. No se enviarán mensajes.');
+  console.log('Solo se consultarán los chats de clientes en revisión o pendientes, y se recuperarán respuestas claras. No se enviarán mensajes.');
   if ((await ask('Escribe ACTIVAR para recuperar confirmaciones automáticamente: ')).trim().toUpperCase() !== 'ACTIVAR') return;
   db.autoRecuperacion = true;
   save();
