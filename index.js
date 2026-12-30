@@ -23,6 +23,7 @@ let ready = false;
 let started = false;
 let exit = false;
 let colaSeguimiento = Promise.resolve();
+let colaRecuperacion = Promise.resolve();
 
 async function importar() {
   const file = (await ask('Archivo [clientes.txt o clientes.xlsx]: ')).trim() || 'clientes.txt';
@@ -236,14 +237,15 @@ function buscarRespuestaHistorica(mensajes, cliente) {
   }
   return encontrada;
 }
-async function recuperarRespuestas() {
-  const pendientes = Object.values(db.clientes).filter(c => c.estado === 'Revisar respuesta' && c.autorizado && !!(c.envio || c.intento));
-  if (!pendientes.length) return console.log('No hay respuestas en revisión.');
+async function recuperarRespuestas(automatico = false, clientes = null) {
+  if (automatico && !db.autoRecuperacion) return;
+  const pendientes = (clientes || Object.values(db.clientes)).filter(c => c.estado === 'Revisar respuesta' && c.autorizado && !!(c.envio || c.intento));
+  if (!pendientes.length) { if (!automatico) console.log('No hay respuestas en revisión.'); return; }
   console.log('Revisando historial de', pendientes.length, 'clientes; no se enviarán mensajes.');
   const propuestas = [];
   let errores = 0;
   for (const c of pendientes) {
-    if (!ready || exit) break;
+    if (!ready || exit || (automatico && !db.autoRecuperacion)) break;
     const fechaAnterior = c.fechaRespuesta;
     const textoAnterior = c.texto;
     if (c.estado !== 'Revisar respuesta' || !c.autorizado) continue;
@@ -263,12 +265,13 @@ async function recuperarRespuestas() {
     }
   }
   if (!propuestas.length) return console.log('No se encontraron respuestas claras para recuperar. Errores:', errores);
-  console.table(propuestas.map(({c, resultado}) => ({
+  if (!automatico) console.table(propuestas.map(({c, resultado}) => ({
     telefono: c.telefono, nombre: c.nombre, estado: resultado.estado,
     respuesta: resultado.texto, fecha: resultado.fecha
   })));
   console.log('Propuestas:', propuestas.length, '| Sin propuesta:', pendientes.length - propuestas.length, '| Errores:', errores);
-  if (!ready || exit || (await ask('Revisa la tabla. Escribe RECUPERAR para aplicar los cambios: ')).trim().toUpperCase() !== 'RECUPERAR') return;
+  if (!ready || exit || (automatico && !db.autoRecuperacion)) return;
+  if (!automatico && (await ask('Revisa la tabla. Escribe RECUPERAR para aplicar los cambios: ')).trim().toUpperCase() !== 'RECUPERAR') return;
   let aplicados = 0;
   for (const {c, resultado, fechaAnterior, textoAnterior} of propuestas) {
     if (c.estado !== 'Revisar respuesta' || !c.autorizado ||
@@ -281,8 +284,20 @@ async function recuperarRespuestas() {
     aplicados++;
   }
   save();
-  console.log('Recuperados:', aplicados, '| No se enviaron mensajes.');
-  resumen();
+  console.log(automatico ? 'Recuperados automáticamente:' : 'Recuperados:', aplicados, '| No se enviaron mensajes.');
+  if (!automatico) resumen();
+}
+function programarRecuperacion(automatico = false, clientes = null) {
+  colaRecuperacion = colaRecuperacion.then(() => recuperarRespuestas(automatico, clientes)).catch(console.error);
+  return colaRecuperacion;
+}
+async function activarRecuperacion() {
+  console.log('Solo se consultarán los chats de clientes en revisión y se recuperarán respuestas claras. No se enviarán mensajes.');
+  if ((await ask('Escribe ACTIVAR para recuperar confirmaciones automáticamente: ')).trim().toUpperCase() !== 'ACTIVAR') return;
+  db.autoRecuperacion = true;
+  save();
+  await programarRecuperacion(true);
+  console.log('Recuperación automática activada.');
 }
 
 async function exportar() {
@@ -314,9 +329,10 @@ function resumen() {
 }
 async function menu() {
   while (ready && !exit) {
-    console.log('\n1. Importar clientes\n2. Enviar confirmación\n3. Ver resumen\n4. Exportar Excel\n5. Salir\n6. Activar respuestas automáticas y atender respuestas anteriores\n7. Pausar respuestas automáticas\n8. Enviar ubicación a confirmados y activar ubicación automática\n9. Pausar ubicación automática\n10. Recuperar confirmaciones desde historial\nEl bot registra las respuestas mientras esté abierto.');
+    console.log('\n1. Importar clientes\n2. Enviar confirmación\n3. Ver resumen\n4. Exportar Excel\n5. Salir\n6. Activar respuestas automáticas y atender respuestas anteriores\n7. Pausar respuestas automáticas\n8. Enviar ubicación a confirmados y activar ubicación automática\n9. Pausar ubicación automática\n10. Recuperar confirmaciones desde historial (manual)\n11. Activar recuperación automática\n12. Pausar recuperación automática\nEl bot registra las respuestas mientras esté abierto.');
     console.log('Respuestas automáticas:', db.autoRespuesta ? 'ACTIVAS' : 'PAUSADAS');
     console.log('Ubicación automática:', db.autoUbicacion ? 'ACTIVA' : 'PAUSADA');
+    console.log('Recuperación automática:', db.autoRecuperacion ? 'ACTIVA' : 'PAUSADA');
     let opt;
     try { opt = (await ask('Opción: ')).trim(); } catch { break; }
     try {
@@ -329,7 +345,9 @@ async function menu() {
       else if (opt === '7') { db.autoRespuesta = false; save(); console.log('Respuestas automáticas pausadas.'); }
       else if (opt === '8') await activarUbicacion();
       else if (opt === '9') { db.autoUbicacion = false; save(); console.log('Ubicación automática pausada.'); }
-      else if (opt === '10') await recuperarRespuestas();
+      else if (opt === '10') await programarRecuperacion();
+      else if (opt === '11') await activarRecuperacion();
+      else if (opt === '12') { db.autoRecuperacion = false; save(); console.log('Recuperación automática pausada.'); }
     } catch (e) { console.error(e.message); }
   }
 }
@@ -354,6 +372,7 @@ client.on('qr', qr => {
 client.on('ready', () => {
   ready = true;
   console.log('WhatsApp conectado.');
+  if (db.autoRecuperacion) programarRecuperacion(true);
   if (!started) { started = true; menu().catch(console.error); }
 });
 client.on('auth_failure', m => console.error('Error de autenticación:', m));
@@ -385,6 +404,7 @@ client.on('message', async m => {
     console.log('\nRespuesta:', c.telefono, '→', status);
     if (db.autoRespuesta && mensajesSeguimiento[status]) await programarSeguimiento(c, status);
     if (db.autoUbicacion && status === 'Confirmado') await programarUbicacion(c);
+    if (db.autoRecuperacion && status === 'Revisar respuesta') programarRecuperacion(true, [c]);
   } catch (e) { console.error('No se pudo registrar respuesta:', e.message); }
 });
 process.on('SIGINT', cerrar);
