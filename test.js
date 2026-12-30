@@ -11,6 +11,9 @@ test('Clasificación de respuestas sin adivinar', () => {
   assert.equal(respuesta('Sí, asistiré.'), 'Confirmado');
   assert.equal(respuesta('2'), 'No asistirá');
   assert.equal(respuesta('BAJA'), 'Baja');
+  assert.equal(respuesta('Sí voy'), 'Confirmado');
+  assert.equal(respuesta('No voy'), 'No asistirá');
+  assert.equal(respuesta('No sé si voy'), 'Revisar respuesta');
   assert.equal(respuesta('Tengo una pregunta'), 'Revisar respuesta');
 });
 test('Personalización', () => {
