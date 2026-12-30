@@ -217,6 +217,74 @@ async function activarUbicacion() {
   console.log('Ubicación automática activada para nuevas confirmaciones.');
 }
 
+
+function buscarRespuestaHistorica(mensajes, cliente) {
+  const inicio = Date.parse(cliente.intento || cliente.envio);
+  if (!Number.isFinite(inicio)) return null;
+  const limite = Math.floor(inicio / 1000);
+  const ordenados = mensajes
+    .filter(m => m && !m.fromMe && Number.isFinite(m.timestamp) && m.timestamp >= limite &&
+      (m.type === 'chat' || !m.type))
+    .sort((a, b) => a.timestamp - b.timestamp);
+  let encontrada = null;
+  for (const m of ordenados) {
+    const estado = respuesta(m.body);
+    if (estado === 'Revisar respuesta') continue;
+    const candidata = { estado, texto: m.body, fecha: new Date(m.timestamp * 1000).toISOString() };
+    if (estado === 'Baja') return candidata;
+    encontrada = candidata;
+  }
+  return encontrada;
+}
+async function recuperarRespuestas() {
+  const pendientes = Object.values(db.clientes).filter(c => c.estado === 'Revisar respuesta' && c.autorizado && !!(c.envio || c.intento));
+  if (!pendientes.length) return console.log('No hay respuestas en revisión.');
+  console.log('Revisando historial de', pendientes.length, 'clientes; no se enviarán mensajes.');
+  const propuestas = [];
+  let errores = 0;
+  for (const c of pendientes) {
+    if (!ready || exit) break;
+    const fechaAnterior = c.fechaRespuesta;
+    const textoAnterior = c.texto;
+    if (c.estado !== 'Revisar respuesta' || !c.autorizado) continue;
+    try {
+      const chatId = c.chatId || (await client.getNumberId(c.telefono))?._serialized;
+      if (!chatId) continue;
+      const chat = await client.getChatById(chatId);
+      const mensajes = await chat.fetchMessages({ limit: 100, fromMe: false });
+      const resultado = buscarRespuestaHistorica(mensajes, c);
+      if (resultado && c.estado === 'Revisar respuesta' && c.autorizado &&
+          c.fechaRespuesta === fechaAnterior && c.texto === textoAnterior) {
+        propuestas.push({ c, resultado, fechaAnterior, textoAnterior });
+      }
+    } catch (e) {
+      errores++;
+      console.error('No se pudo revisar el historial:', c.telefono, e.message);
+    }
+  }
+  if (!propuestas.length) return console.log('No se encontraron respuestas claras para recuperar. Errores:', errores);
+  console.table(propuestas.map(({c, resultado}) => ({
+    telefono: c.telefono, nombre: c.nombre, estado: resultado.estado,
+    respuesta: resultado.texto, fecha: resultado.fecha
+  })));
+  console.log('Propuestas:', propuestas.length, '| Sin propuesta:', pendientes.length - propuestas.length, '| Errores:', errores);
+  if (!ready || exit || (await ask('Revisa la tabla. Escribe RECUPERAR para aplicar los cambios: ')).trim().toUpperCase() !== 'RECUPERAR') return;
+  let aplicados = 0;
+  for (const {c, resultado, fechaAnterior, textoAnterior} of propuestas) {
+    if (c.estado !== 'Revisar respuesta' || !c.autorizado ||
+        c.fechaRespuesta !== fechaAnterior || c.texto !== textoAnterior) continue;
+    c.ultimoTexto = c.texto;
+    c.estado = resultado.estado;
+    c.texto = resultado.texto;
+    c.fechaRespuesta = resultado.fecha;
+    if (resultado.estado === 'Baja') c.autorizado = false;
+    aplicados++;
+  }
+  save();
+  console.log('Recuperados:', aplicados, '| No se enviaron mensajes.');
+  resumen();
+}
+
 async function exportar() {
   const book = new ExcelJS.Workbook();
   const s = book.addWorksheet('Asistencia');
@@ -246,7 +314,7 @@ function resumen() {
 }
 async function menu() {
   while (ready && !exit) {
-    console.log('\n1. Importar clientes\n2. Enviar confirmación\n3. Ver resumen\n4. Exportar Excel\n5. Salir\n6. Activar respuestas automáticas y atender respuestas anteriores\n7. Pausar respuestas automáticas\n8. Enviar ubicación a confirmados y activar ubicación automática\n9. Pausar ubicación automática\nEl bot registra las respuestas mientras esté abierto.');
+    console.log('\n1. Importar clientes\n2. Enviar confirmación\n3. Ver resumen\n4. Exportar Excel\n5. Salir\n6. Activar respuestas automáticas y atender respuestas anteriores\n7. Pausar respuestas automáticas\n8. Enviar ubicación a confirmados y activar ubicación automática\n9. Pausar ubicación automática\n10. Recuperar confirmaciones desde historial\nEl bot registra las respuestas mientras esté abierto.');
     console.log('Respuestas automáticas:', db.autoRespuesta ? 'ACTIVAS' : 'PAUSADAS');
     console.log('Ubicación automática:', db.autoUbicacion ? 'ACTIVA' : 'PAUSADA');
     let opt;
@@ -261,6 +329,7 @@ async function menu() {
       else if (opt === '7') { db.autoRespuesta = false; save(); console.log('Respuestas automáticas pausadas.'); }
       else if (opt === '8') await activarUbicacion();
       else if (opt === '9') { db.autoUbicacion = false; save(); console.log('Ubicación automática pausada.'); }
+      else if (opt === '10') await recuperarRespuestas();
     } catch (e) { console.error(e.message); }
   }
 }
