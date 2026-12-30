@@ -20,3 +20,9 @@ test('Personalización', () => {
   assert.equal(textoMensaje('Hola, {nombre}', 'Ana'), 'Hola, Ana');
   assert.equal(textoMensaje('Hola, {nombre}', ''), 'Hola, cliente');
 });
+
+test('Opciones con texto adicional y casos ambiguos', () => {
+  for (const t of ['1 si ire', '1 estaré allá', '1, claro que sí', '1️⃣. Muchas gracias', 'Buenas tardes, 1', 'Mi respuesta es 1', '1si ire']) assert.equal(respuesta(t), 'Confirmado', t);
+  for (const t of ['2 no podré asistir', '2 gracias por invitarme', 'Opción 2', '2️⃣ no puedo ir']) assert.equal(respuesta(t), 'No asistirá', t);
+  for (const t of ['12', '1234567890', '1 829 555 5555', '1:30', '1 pm', '1.5', '1 de enero', '1 persona', '1 o 2', '1 no podré asistir', '2 sí iré', '1 no sé', '¿Es a la 1?', 'Tengo 2 preguntas', '1, 2']) assert.equal(respuesta(t), 'Revisar respuesta', t);
+});
