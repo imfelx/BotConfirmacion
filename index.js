@@ -160,6 +160,63 @@ async function activarRespuestas() {
   console.log('Respuestas automáticas activadas.');
 }
 
+
+function puedeEnviarUbicacion(c) {
+  return c.autorizado === true && c.estado === 'Confirmado' && !!(c.envio || c.intento) && !c.ubicacionEnvio;
+}
+function mensajeUbicacion(enlace) {
+  return '¡Le compartimos la ubicación del evento! 📍\n\n' + enlace + '\n\n¡Le esperamos!';
+}
+function enlaceValido(valor) {
+  try {
+    const url = new URL(valor);
+    return url.protocol === 'https:' && ['maps.app.goo.gl', 'www.google.com', 'maps.google.com', 'google.com'].includes(url.hostname) && !url.username && !url.password;
+  } catch { return false; }
+}
+async function enviarUbicacion(c) {
+  if (!ready || exit || !db.autoUbicacion || !enlaceValido(db.enlaceUbicacion) || !puedeEnviarUbicacion(c)) return;
+  try {
+    const chatId = c.chatId || (await client.getNumberId(c.telefono))?._serialized;
+    if (!chatId || !ready || exit || !db.autoUbicacion || !puedeEnviarUbicacion(c)) return;
+    c.ubicacionEnvio = { resultado: 'En proceso', fecha: new Date().toISOString() };
+    save();
+    try {
+      await client.sendMessage(chatId, mensajeUbicacion(db.enlaceUbicacion));
+      c.ubicacionEnvio.resultado = 'Enviado';
+      console.log('Ubicación enviada:', c.telefono);
+    } catch (error) {
+      c.ubicacionEnvio.resultado = 'Revisar envío';
+      c.ubicacionEnvio.error = String(error.message || error);
+      console.error('Revisar envío de ubicación:', c.telefono, error.message);
+    }
+    save();
+  } catch (error) {
+    console.error('No se pudo preparar la ubicación:', error.message);
+  }
+}
+function programarUbicacion(c) {
+  colaSeguimiento = colaSeguimiento.then(() => enviarUbicacion(c)).catch(console.error);
+  return colaSeguimiento;
+}
+async function activarUbicacion() {
+  let enlace = db.enlaceUbicacion;
+  if (!enlaceValido(enlace)) {
+    enlace = (await ask('Pega el enlace de Google Maps de la ubicación: ')).trim();
+    if (!enlaceValido(enlace)) return console.log('Enlace inválido. Usa un enlace HTTPS de Google Maps.');
+  }
+  console.log('\nVista previa:\n' + mensajeUbicacion(enlace));
+  console.log('Confirmados sin envío de ubicación:', Object.values(db.clientes).filter(puedeEnviarUbicacion).length);
+  if ((await ask('Escribe ENVIAR para compartir la ubicación a los confirmados actuales y futuros: ')).trim().toUpperCase() !== 'ENVIAR') return;
+  db.enlaceUbicacion = enlace;
+  db.autoUbicacion = true;
+  save();
+  for (const c of Object.values(db.clientes)) {
+    if (!ready || exit || !db.autoUbicacion) break;
+    if (puedeEnviarUbicacion(c)) await programarUbicacion(c);
+  }
+  console.log('Ubicación automática activada para nuevas confirmaciones.');
+}
+
 async function exportar() {
   const book = new ExcelJS.Workbook();
   const s = book.addWorksheet('Asistencia');
@@ -171,12 +228,13 @@ async function exportar() {
     { header: 'Respuesta', key: 'texto', width: 45 },
     { header: 'Fecha respuesta', key: 'fechaRespuesta', width: 30 },
     { header: 'Seguimiento de asistencia', key: 'seguimientoSi', width: 27 },
-    { header: 'Seguimiento de no asistencia', key: 'seguimientoNo', width: 27 }
+    { header: 'Seguimiento de no asistencia', key: 'seguimientoNo', width: 27 },
+    { header: 'Ubicación', key: 'ubicacion', width: 25 }
   ];
   s.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
   s.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF206D57' } };
   s.views = [{ state: 'frozen', ySplit: 1 }];
-  Object.values(db.clientes).forEach(c => s.addRow({ ...c, seguimientoSi: c.seguimientos?.['Confirmado']?.resultado || '', seguimientoNo: c.seguimientos?.['No asistirá']?.resultado || '' }));
+  Object.values(db.clientes).forEach(c => s.addRow({ ...c, seguimientoSi: c.seguimientos?.['Confirmado']?.resultado || '', seguimientoNo: c.seguimientos?.['No asistirá']?.resultado || '', ubicacion: c.ubicacionEnvio?.resultado || '' }));
   const dest = path.join(dir, 'asistencia.xlsx');
   await book.xlsx.writeFile(dest);
   console.log('Reporte guardado:', dest);
@@ -188,8 +246,9 @@ function resumen() {
 }
 async function menu() {
   while (ready && !exit) {
-    console.log('\n1. Importar clientes\n2. Enviar confirmación\n3. Ver resumen\n4. Exportar Excel\n5. Salir\n6. Activar respuestas automáticas y atender respuestas anteriores\n7. Pausar respuestas automáticas\nEl bot registra las respuestas mientras esté abierto.');
+    console.log('\n1. Importar clientes\n2. Enviar confirmación\n3. Ver resumen\n4. Exportar Excel\n5. Salir\n6. Activar respuestas automáticas y atender respuestas anteriores\n7. Pausar respuestas automáticas\n8. Enviar ubicación a confirmados y activar ubicación automática\n9. Pausar ubicación automática\nEl bot registra las respuestas mientras esté abierto.');
     console.log('Respuestas automáticas:', db.autoRespuesta ? 'ACTIVAS' : 'PAUSADAS');
+    console.log('Ubicación automática:', db.autoUbicacion ? 'ACTIVA' : 'PAUSADA');
     let opt;
     try { opt = (await ask('Opción: ')).trim(); } catch { break; }
     try {
@@ -200,6 +259,8 @@ async function menu() {
       else if (opt === '5') { await cerrar(); break; }
       else if (opt === '6') await activarRespuestas();
       else if (opt === '7') { db.autoRespuesta = false; save(); console.log('Respuestas automáticas pausadas.'); }
+      else if (opt === '8') await activarUbicacion();
+      else if (opt === '9') { db.autoUbicacion = false; save(); console.log('Ubicación automática pausada.'); }
     } catch (e) { console.error(e.message); }
   }
 }
@@ -211,6 +272,7 @@ async function cerrar() {
 }
 for (const c of Object.values(db.clientes)) {
   if (c.estado === 'En proceso') c.estado = 'Revisar envío';
+  if (c.ubicacionEnvio?.resultado === 'En proceso') c.ubicacionEnvio.resultado = 'Revisar envío';
   for (const seguimiento of Object.values(c.seguimientos || {})) {
     if (seguimiento.resultado === 'En proceso') seguimiento.resultado = 'Revisar envío';
   }
@@ -253,6 +315,7 @@ client.on('message', async m => {
     save();
     console.log('\nRespuesta:', c.telefono, '→', status);
     if (db.autoRespuesta && mensajesSeguimiento[status]) await programarSeguimiento(c, status);
+    if (db.autoUbicacion && status === 'Confirmado') await programarUbicacion(c);
   } catch (e) { console.error('No se pudo registrar respuesta:', e.message); }
 });
 process.on('SIGINT', cerrar);
