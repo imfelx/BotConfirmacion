@@ -24,6 +24,11 @@ El instalador agrega las bibliotecas de Linux que necesita Chromium, incluyendo 
 ## Importar Excel
 También puedes usar `clientes.xlsx` con la primera hoja y encabezados `Telefono` y `Nombre` (opcional). Guarda los teléfonos como texto, con código de país. Los dominicanos de 10 dígitos (809, 829, 849) se normalizan automáticamente.
 
+## Respuestas automáticas de seguimiento
+La opción 6 muestra los textos, permite activar los agradecimientos automáticos a nuevas respuestas y pregunta por separado si deseas enviarlos también a los clientes ya registrados. La opción 7 los pausa. Los seguimientos se registran por estado y no se duplican; los envíos inciertos requieren revisión manual. Las conversaciones respondidas por fuera del bot o durante la desconexión no se recuperan automáticamente. Si ya agradeciste manualmente a clientes, no ejecutes el envío retrospectivo sin revisar primero.
+
+Puedes personalizar los textos creando `datos/respuesta-si.txt` y `datos/respuesta-no.txt` (archivos privados ignorados por Git). Usa `{nombre}` si lo necesitas. El reporte Excel incluye el estado de ambos seguimientos.
+
 ## Respuestas y protección
 - 1 / Sí: confirmado; 2 / No: no asistirá; BAJA: exclusión permanente en este registro.
 - Otras respuestas se marcan para revisión manual. No se reenvían mensajes a clientes existentes.
