@@ -35,6 +35,8 @@ Selecciona la opción 8, pega el enlace HTTPS de Google Maps y revisa el mensaje
 ## Recuperar respuestas
 La opción 10 revisa hasta 100 mensajes entrantes accesibles por conversación, solo de clientes marcados para revisión. Ignora mensajes anteriores al intento de invitación y busca la última respuesta clara; respeta cualquier baja. Presenta una tabla de cambios propuestos y pide escribir RECUPERAR antes de guardar. No envía agradecimientos ni ubicaciones como parte de la recuperación. Las respuestas ambiguas, no disponibles o que no se pueden consultar siguen en revisión. Usa las opciones 6 y 8 si deseas hacer seguimientos no enviados posteriormente.
 
+La opción 11 activa la recuperación automática: revisa los casos existentes inmediatamente, al conectar de nuevo y cuando se registra una nueva respuesta ambigua; la opción 12 la pausa. No genera envíos por los casos recuperados. La opción 10 sigue disponible para revisar propuestas manualmente.
+
 ## Respuestas y protección
 - 1 / Sí: confirmado; 2 / No: no asistirá; BAJA: exclusión permanente en este registro.
 - Otras respuestas se marcan para revisión manual. No se reenvían mensajes a clientes existentes.
