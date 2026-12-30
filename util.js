@@ -21,7 +21,7 @@ function respuesta(texto) {
     .replace(/\b(?:podree+|pudre)\b/g, 'podre')
     .replace(/\b(?:nose|noc)\b/g, 'no se');
   if (['baja', 'stop', 'cancelar suscripcion', 'no contactar'].includes(t)) return 'Baja';
-  if (['1', 'si', 'confirmo', 'si asistire', 'si, asistire', 'asistire', 'confirmado', 'si voy', 'si, voy', 'voy', 'si ire', 'ire', 'si voy a asistir', 'confirmo mi asistencia', 'estare alla', 'si estare alla', 'alli estare', 'alla estare', 'si alla estare', 'si, alla estare', 'estare', 'si estare', 'cuenten conmigo'].includes(t)) return 'Confirmado';
+  if (['1', 'si', 'confirmo', 'si asistire', 'si, asistire', 'asistire', 'confirmado', 'si voy', 'si, voy', 'voy', 'si ire', 'ire', 'si voy a asistir', 'confirmo mi asistencia', 'estare alla', 'si estare alla', 'alla estare', 'si alla estare', 'si, alla estare', 'estare', 'si estare', 'cuenten conmigo'].includes(t)) return 'Confirmado';
   if (['2', 'no', 'no asistire', 'no podre asistir', 'no, no podre asistir', 'no voy', 'no ire', 'no voy a asistir', 'no podre ir', 'no estare alla', 'no estare', 'no alla estare', 'no puedo asistir', 'no puedo ir'].includes(t)) return 'No asistirá';
 
   // Acepta el número de la opción con texto adicional. Evita números de teléfono,
