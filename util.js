@@ -9,10 +9,20 @@ function numero(valor) {
 function respuesta(texto) {
   const t = String(texto ?? '').trim().toLowerCase().normalize('NFD')
     .replace(/[\u0300-\u036f\uFE0F\u20E3]/g, '').replace(/\s+/g, ' ')
-    .replace(/[.!¡¿?]+$/g, '').trim();
+    .replace(/[.!¡¿?]+$/g, '').trim()
+    // Variantes ortográficas frecuentes; se sustituyen palabras completas, no fragmentos.
+    .replace(/\b(?:aya|halla|ahi|alli|ai)\b/g, 'alla')
+    .replace(/\b(?:boy|boi|voi)\b/g, 'voy')
+    .replace(/\b(?:sii+|zi|ci)\b/g, 'si')
+    .replace(/\b(?:noo+|nno)\b/g, 'no')
+    .replace(/\b(?:stare|estaree+)\b/g, 'estare')
+    .replace(/\b(?:acistire|asistiree+|asitere|asitire)\b/g, 'asistire')
+    .replace(/\b(?:hire|iree+)\b/g, 'ire')
+    .replace(/\b(?:podree+|pudre)\b/g, 'podre')
+    .replace(/\b(?:nose|noc)\b/g, 'no se');
   if (['baja', 'stop', 'cancelar suscripcion', 'no contactar'].includes(t)) return 'Baja';
-  if (['1', 'si', 'confirmo', 'si asistire', 'si, asistire', 'asistire', 'confirmado', 'si voy', 'si, voy', 'voy', 'si ire', 'ire', 'si voy a asistir', 'confirmo mi asistencia', 'estare alla', 'si estare alla', 'alli estare', 'alla estare', 'cuenten conmigo'].includes(t)) return 'Confirmado';
-  if (['2', 'no', 'no asistire', 'no podre asistir', 'no, no podre asistir', 'no voy', 'no ire', 'no voy a asistir', 'no podre ir', 'no estare alla', 'no puedo asistir', 'no puedo ir'].includes(t)) return 'No asistirá';
+  if (['1', 'si', 'confirmo', 'si asistire', 'si, asistire', 'asistire', 'confirmado', 'si voy', 'si, voy', 'voy', 'si ire', 'ire', 'si voy a asistir', 'confirmo mi asistencia', 'estare alla', 'si estare alla', 'alli estare', 'alla estare', 'si alla estare', 'si, alla estare', 'estare', 'si estare', 'cuenten conmigo'].includes(t)) return 'Confirmado';
+  if (['2', 'no', 'no asistire', 'no podre asistir', 'no, no podre asistir', 'no voy', 'no ire', 'no voy a asistir', 'no podre ir', 'no estare alla', 'no estare', 'no alla estare', 'no puedo asistir', 'no puedo ir'].includes(t)) return 'No asistirá';
 
   // Acepta el número de la opción con texto adicional. Evita números de teléfono,
   // horas, fechas, cantidades y respuestas con opciones contradictorias.
