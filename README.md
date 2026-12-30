@@ -25,7 +25,7 @@ El instalador agrega las bibliotecas de Linux que necesita Chromium, incluyendo 
 También puedes usar `clientes.xlsx` con la primera hoja y encabezados `Telefono` y `Nombre` (opcional). Guarda los teléfonos como texto, con código de país. Los dominicanos de 10 dígitos (809, 829, 849) se normalizan automáticamente.
 
 ## Respuestas automáticas de seguimiento
-La opción 6 muestra los textos, permite activar los agradecimientos automáticos a nuevas respuestas y pregunta por separado si deseas enviarlos también a los clientes ya registrados. La opción 7 los pausa. Los seguimientos se registran por estado y no se duplican; los envíos inciertos requieren revisión manual. Las conversaciones respondidas por fuera del bot o durante la desconexión no se recuperan automáticamente. Si ya agradeciste manualmente a clientes, no ejecutes el envío retrospectivo sin revisar primero.
+La opción 6 muestra los textos, permite activar los agradecimientos automáticos a nuevas respuestas y pregunta por separado si deseas enviarlos también a los clientes ya registrados. La opción 7 los pausa. Los seguimientos se registran por estado y no se duplican; los envíos inciertos requieren revisión manual. La recuperación automática puede reconocer respuestas recibidas durante una desconexión si el historial está disponible. Si ya agradeciste manualmente a clientes, no ejecutes el envío retrospectivo sin revisar primero.
 
 Puedes personalizar los textos creando `datos/respuesta-si.txt` y `datos/respuesta-no.txt` (archivos privados ignorados por Git). Usa `{nombre}` si lo necesitas. El reporte Excel incluye el estado de ambos seguimientos.
 
@@ -33,16 +33,16 @@ Puedes personalizar los textos creando `datos/respuesta-si.txt` y `datos/respues
 Selecciona la opción 8, pega el enlace HTTPS de Google Maps y revisa el mensaje. Escribe ENVIAR para compartir la ubicación con quienes confirmaron y activar el envío a nuevas confirmaciones. El enlace se conserva localmente en el registro, no en el repositorio. La opción 9 pausa nuevos envíos de ubicación. Se guarda un estado independiente del agradecimiento; no se envía a quienes rechazaron, no han respondido o pidieron la baja. Los envíos inciertos quedan para revisión. El Excel incluye la columna Ubicación.
 
 ## Recuperar respuestas
-La opción 10 revisa hasta 100 mensajes entrantes accesibles por conversación, solo de clientes marcados para revisión. Ignora mensajes anteriores al intento de invitación y busca la última respuesta clara; respeta cualquier baja. Presenta una tabla de cambios propuestos y pide escribir RECUPERAR antes de guardar. No envía agradecimientos ni ubicaciones como parte de la recuperación. Las respuestas ambiguas, no disponibles o que no se pueden consultar siguen en revisión. Usa las opciones 6 y 8 si deseas hacer seguimientos no enviados posteriormente.
+La opción 10 revisa hasta 100 mensajes entrantes accesibles por conversación, solo de clientes marcados para revisión o pendientes de respuesta. Ignora mensajes anteriores al intento de invitación y busca la última respuesta clara; respeta cualquier baja. Presenta una tabla de cambios propuestos y pide escribir RECUPERAR antes de guardar. No envía agradecimientos ni ubicaciones como parte de la recuperación. Las respuestas ambiguas permanecen en revisión; si no hay respuesta clara disponible, los pendientes mantienen su estado. Usa las opciones 6 y 8 si deseas hacer seguimientos no enviados posteriormente.
 
 La opción 11 activa la recuperación automática: revisa los casos existentes inmediatamente, al conectar de nuevo y cuando se registra una nueva respuesta ambigua; la opción 12 la pausa. No genera envíos por los casos recuperados. La opción 10 sigue disponible para revisar propuestas manualmente.
 
 ## Respuestas y protección
-- 1 / Sí: confirmado; 2 / No: no asistirá; BAJA: exclusión permanente en este registro.
+- 1 / Sí: confirmado; 2 / No: no asistirá; BAJA: exclusión permanente en este registro. También reconoce opciones con texto adicional (por ejemplo, `1 sí iré`, `1 estaré allá`, `2 no podré asistir` y `Opción 1`). Evita confundir horas, fechas, teléfonos y opciones contradictorias.
 - Otras respuestas se marcan para revisión manual. No se reenvían mensajes a clientes existentes.
 - Ante una interrupción, los envíos ambiguos quedan en revisión; no se reintentan automáticamente.
 - El registro y la sesión se guardan localmente y se excluyen de Git. No subas listados, códigos QR ni archivos de autenticación.
-- Esta versión gestiona una campaña. Las respuestas deben llegar mientras el bot está conectado; revisa manualmente las recibidas cuando estaba apagado.
+- Esta versión gestiona una campaña. Para recuperar respuestas recibidas cuando estaba apagado, usa las opciones 10 u 11; revisa manualmente las que no se puedan recuperar.
 - Usa solo clientes que dieron permiso. No es una integración oficial de Meta: cambios de WhatsApp pueden interrumpirla y existe riesgo de restricción o suspensión del número empresarial. No hay garantía de entrega ni protección frente a bloqueos. Para operación empresarial estable, usa WhatsApp Business Platform oficial y plantillas aprobadas cuando corresponda.
 - Prueba primero con tu propio número autorizado antes de enviar a clientes.
 
