@@ -4,18 +4,18 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const date=v=>v?new Date(v).toLocaleString('es-DO',{timeZone:'America/Santo_Domingo'}):'—';
 const money=(v,moneda=state?.config.moneda||'DOP')=>new Intl.NumberFormat('es-DO',{style:'currency',currency:moneda}).format(v/100);
 let state=null;
-const pages={inicio:'Resumen',contactos:'Clientes',campanas:'Campañas',eventos:'Eventos',productos:'Catálogo',cotizaciones:'Cotizaciones',atencion:'Atención',configuracion:'Configuración'};
-function go(page){for(const k of Object.keys(pages))$(k).hidden=k!==page;document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('page-title').textContent=pages[page];}
+const pages={inicio:'Resumen',contactos:'Clientes',importacion:'Importar WhatsApp',campanas:'Campañas',eventos:'Eventos',productos:'Catálogo',cotizaciones:'Cotizaciones',atencion:'Atención',configuracion:'Configuración'};
+function go(page){for(const k of Object.keys(pages))$(k).hidden=k!==page;document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('page-title').textContent=pages[page];if(page==='importacion')loadImports();}
 function notify(msg,err=false){const a=$('alert');a.textContent=msg;a.classList.toggle('error',err);a.hidden=false;}
 async function api(url,body){const r=await fetch(url,body===undefined?{}:{method:'POST',headers:{'content-type':'application/json','x-crm-request':'1'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error||'Error de conexión.');return j;}
-const badge=s=>'<span class="badge '+(['Confirmado','Enviado','Finalizada','Resuelta'].includes(s)?'good':['Baja','No asistirá','Cancelada','Sin WhatsApp'].includes(s)?'bad':'warn')+'">'+esc(s)+'</span>';
+const badge=s=>'<span class="badge '+(['Confirmado','Enviado','Finalizada','Resuelta','Autorizado'].includes(s)?'good':['Baja','No asistirá','Cancelada','Sin WhatsApp'].includes(s)?'bad':'warn')+'">'+esc(s)+'</span>';
 const table=(headers,rows)=>rows.length?'<div class="table-wrap"><table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<div class="empty">No hay registros.</div>';
 const action=(name,id,label)=>'<button class="secondary" data-action="'+esc(name)+'" data-id="'+esc(id)+'">'+esc(label)+'</button>';
 const rowStat=(k,v)=>'<div class="row-stat"><span>'+esc(k)+'</span><strong>'+esc(v)+'</strong></div>';
 const clean=v=>String(v??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
 function renderContacts(){
  const q=clean($('search-contacts').value);
- $('contacts-table').innerHTML=table(['Nombre','Teléfono','Estado','Etiquetas','Acciones'],state.clientes.filter(c=>clean([c.nombre,c.telefono,...c.etiquetas].join(' ')).includes(q)).map(c=>[esc(c.nombre||'Sin nombre'),esc(c.telefono),badge(c.estado),c.etiquetas.map(t=>'<span class="tag">'+esc(t)+'</span>').join('')||'—',action('edit-contact',c.telefono,'Editar')]));
+ $('contacts-table').innerHTML=table(['Nombre','Teléfono','Estado','Autorización','Etiquetas','Acciones'],state.clientes.filter(c=>clean([c.nombre,c.telefono,...c.etiquetas].join(' ')).includes(q)).map(c=>[esc(c.nombre||'Sin nombre'),esc(c.telefono),badge(c.estado),badge(c.autorizado?'Autorizado':c.consentimientoPendiente?'Pendiente':'No autorizado'),c.etiquetas.map(t=>'<span class="tag">'+esc(t)+'</span>').join('')||'—',action('edit-contact',c.telefono,'Editar')]));
 }
 function renderProducts(){
  const q=clean($('search-products').value);
@@ -45,7 +45,7 @@ function renderEvents(){
  const active=events.filter(e=>e.estado==='Activo');
  for(const sel of document.querySelectorAll('.event-select')){
    const prev=sel.value;sel.innerHTML='<option value="">Seleccionar evento</option>'+active.map(e=>'<option value="'+esc(e.id)+'">'+esc(e.nombre)+'</option>').join('');
-   if(active.some(e=>e.id===prev))sel.value=prev;else if(active.length===1)sel.value=active[0].id;
+   if(active.some(e=>e.id===prev))sel.value=prev;else if(active.length===1&&sel.name!=='evento')sel.value=active[0].id;
  }
  const sel=$('event-detail'),prev=sel.value;sel.innerHTML=events.map(e=>'<option value="'+esc(e.id)+'">'+esc(e.nombre)+'</option>').join('');
  if(events.some(e=>e.id===prev))sel.value=prev;
@@ -65,6 +65,28 @@ async function uploadEventImage(file){
  const base64=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=reject;r.readAsDataURL(file);});
  const j=await api('/api/adjunto',{nombre:file.name,base64});return j.resultado.nombre;
 }
+let imports={contactos:[],fecha:null},selectedImports=new Set(),importPage=0;
+const importPageSize=100;
+function importFiltered(){
+ const q=clean($('import-search').value),src=$('import-source').value,cons=$('import-consent-filter').value;
+ return imports.contactos.filter(c=>clean(c.nombre+' '+c.telefono).includes(q)&&(!src||src==='agenda'&&c.contacto||src==='chat'&&c.chat)&&(!cons||cons==='si'&&c.autorizado||cons==='no'&&!c.autorizado));
+}
+function renderImports(){
+ const valid=new Set(imports.contactos.map(c=>c.telefono));selectedImports=new Set([...selectedImports].filter(t=>valid.has(t)));
+ const rows=importFiltered(),pages=Math.max(1,Math.ceil(rows.length/importPageSize));importPage=Math.min(importPage,pages-1);
+ $('import-stats').textContent=imports.fecha?imports.contactos.length+' contactos disponibles · '+imports.noResueltos+' identificadores sin número recuperable · '+imports.omitidos+' excluidos · '+(imports.avisos||[]).join(' '):'Haz clic en Leer WhatsApp con el bot conectado.';
+ $('import-selection').textContent=selectedImports.size+' seleccionados · '+rows.length+' filtrados';
+ $('import-page').textContent=(importPage+1)+' / '+pages;$('import-prev').disabled=importPage===0;$('import-next').disabled=importPage>=pages-1;
+ $('import-table').innerHTML=table(['Elegir','Nombre','Teléfono','Origen','Autorización','CRM'],rows.slice(importPage*importPageSize,(importPage+1)*importPageSize).map(c=>['<input type="checkbox" data-import-number="'+esc(c.telefono)+'" aria-label="Seleccionar '+esc(c.telefono)+'" '+(selectedImports.has(c.telefono)?'checked':'')+'>',esc(c.nombre||'Sin nombre'),esc(c.telefono),esc([c.contacto?'Agenda':'',c.chat?'Chat':''].filter(Boolean).join(' + ')),badge(c.autorizado?'Autorizado':'Pendiente'),c.registrado?'Registrado':'Nuevo']));
+}
+async function loadImports(){try{imports=await api('/api/importacion');renderImports();}catch(e){notify(e.message,true);}}
+$('import-read').addEventListener('click',async()=>{const b=$('import-read');b.disabled=true;b.textContent='Leyendo WhatsApp…';try{const j=await api('/api/importacion/leer',{});imports=j.resultado;selectedImports.clear();importPage=0;renderImports();notify('Lectura completada. Selecciona los contactos.');}catch(e){notify(e.message,true);}finally{b.disabled=false;b.textContent='Leer WhatsApp';}});
+for(const id of ['import-search','import-source','import-consent-filter'])$(id).addEventListener('input',()=>{importPage=0;renderImports();});
+$('import-table').addEventListener('change',e=>{const t=e.target.dataset.importNumber;if(!t)return;e.target.checked?selectedImports.add(t):selectedImports.delete(t);$('import-selection').textContent=selectedImports.size+' seleccionados · '+importFiltered().length+' filtrados';});
+$('import-all').addEventListener('click',()=>{for(const c of importFiltered())selectedImports.add(c.telefono);renderImports();});
+$('import-none').addEventListener('click',()=>{selectedImports.clear();renderImports();});
+$('import-prev').addEventListener('click',()=>{importPage--;renderImports();});
+$('import-next').addEventListener('click',()=>{importPage++;renderImports();});
 async function refresh(){try{state=await api('/api/estado');render();}catch(e){notify(e.message,true);}}
 function formData(f){const b=Object.fromEntries(new FormData(f));for(const c of f.querySelectorAll('input[type=checkbox]'))b[c.name]=c.checked;return b;}
 function tel(v){let n=String(v||'').replace(/\D/g,'');return /^(809|829|849)\d{7}$/.test(n)?'1'+n:n;}
@@ -92,6 +114,19 @@ bindForm('event-guests',async(b,f)=>{delete b.lista;const j=await api('/api/even
 bindForm('event-send',async(b,f)=>{if(!confirm('¿Confirmas el envío a los invitados elegibles de este evento?'))return;if(b.cuando)b.cuando=new Date(b.cuando).toISOString();const j=await api('/api/eventos/programar',b);notify('Envío registrado para '+j.resultado.total+' invitados.');$('event-detail').value=b.id;f.elements.texto.value='';f.elements.cuando.value='';});
 bindForm('event-checkin',async(b,f)=>{const j=await api('/api/eventos/checkin',b);notify('Entrada registrada: '+j.resultado);f.elements.codigo.value='';});
 $('event-detail').addEventListener('change',renderEventDetail);
+bindForm('import-save',async(b,f)=>{
+ if(!selectedImports.size)throw Error('Selecciona al menos un contacto.');
+ if(b.evento&&!b.consentimiento)throw Error('Debes confirmar la autorización para agregar a un evento.');
+ if(!confirm('¿Guardar '+selectedImports.size+' contactos seleccionados'+(b.consentimiento?' con autorización confirmada':' sin autorizar nuevos envíos')+'?'))return;
+ b.numeros=[...selectedImports];const j=await api('/api/importacion/guardar',b),r=j.resultado;
+ notify(r.nuevos+' contactos nuevos, '+r.autorizados+' autorizaciones registradas'+(b.evento?', '+(r.invitados||0)+' invitados agregados':'')+'.');f.reset();await loadImports();
+});
+bindForm('import-export',async b=>{
+ if(!selectedImports.size)throw Error('Selecciona al menos un contacto.');
+ const r=await fetch('/api/importacion/exportar',{method:'POST',headers:{'content-type':'application/json','x-crm-request':'1'},body:JSON.stringify({numeros:[...selectedImports],formato:b.formato})});
+ if(!r.ok){const j=await r.json();throw Error(j.error||'No se pudo exportar.');}
+ const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download='contactos-whatsapp.'+b.formato;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);notify('Lista preparada para descargar.');
+});
 document.addEventListener('click',async e=>{
  const page=e.target.closest('[data-page],[data-go]');if(page){go(page.dataset.page||page.dataset.go);return;}
  const btn=e.target.closest('[data-action]');if(!btn||!state)return;
@@ -112,4 +147,5 @@ document.addEventListener('click',async e=>{
 });
 $('refresh').addEventListener('click',refresh);$('search-contacts').addEventListener('input',()=>state&&renderContacts());$('search-products').addEventListener('input',()=>state&&renderProducts());$('campaign-form').addEventListener('input',preview);$('campaign-form').addEventListener('change',preview);
 refresh();setInterval(refresh,15000);
+
 

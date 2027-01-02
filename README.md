@@ -89,3 +89,13 @@ En el panel aparece **Eventos**. La primera ejecución con esta versión crea el
 5. Al confirmar se envía agradecimiento, ubicación si está configurada y, si activaste la opción, QR individual con código de entrada. Si el cupo se llena, nuevas confirmaciones quedan en lista de espera (sin promoción automática). En Registro de entrada puedes pegar el código o usar un lector QR que introduzca el texto al campo.
 6. Consulta el detalle, descarga Excel por evento, cancela envíos pendientes o cierra el evento. El historial archivado es de solo lectura. Los nuevos eventos no sustituyen el menú de asistencia antiguo.
 7. Instala las dependencias con `npm install` después de actualizar. El QR utiliza el paquete qrcode. La recuperación histórica de respuestas del menú antiguo sigue siendo independiente; este módulo registra automáticamente las respuestas nuevas mientras está conectado.
+
+
+## Importar contactos y conversaciones de WhatsApp
+En el panel abre **Importar WhatsApp** y pulsa **Leer WhatsApp** con la sesión empresarial conectada.
+- Se consultan únicamente la agenda disponible y las conversaciones individuales existentes; no se leen mensajes ni miembros de grupos. Se excluyen la propia cuenta y las bajas/bloqueos identificables, y se deduplican teléfonos. Algunos identificadores internos no pueden convertirse a un teléfono: se omiten y se informa el total.
+- Filtra por origen, nombre, teléfono o autorización y selecciona uno por uno o todos los filtrados. La selección puede incluir varias páginas.
+- Guarda en el CRM sin autorización para nuevos contactos, o confirma que los seleccionados dieron su consentimiento. Puedes registrar esa autorización después desde Clientes o volver a seleccionar en Importar WhatsApp. Las bajas nunca se reactivan mediante esta función.
+- Si eliges un evento activo, confirma la autorización para ese contenido; los invitados se agregan sin enviarles mensajes. El envío se confirma aparte desde Eventos.
+- Exporta únicamente los seleccionados en Excel, CSV o TXT (solo números). Conserva estos archivos de forma privada.
+- Los contactos disponibles dependen de la sesión sincronizada y de la compatibilidad de WhatsApp Web. La consulta no garantiza recuperar toda la agenda del dispositivo. No se envían mensajes ni se guardan contactos automáticamente al leer; la lista temporal queda en memoria hasta reiniciar el bot.

@@ -3,6 +3,7 @@ const path = require('node:path');
 const http = require('node:http');
 const { randomUUID, createHash, timingSafeEqual } = require('node:crypto');
 const { numero, respuesta } = require('./util');
+const { crearImportacion } = require('./importacion');
 const { crearEventos } = require('./eventos');
 const { generarPDF } = require('./pdf-cotizacion');
 const { seleccionarDestinatarios, prepararArchivo, crearDestinatarios, estadoRegistro } = require('./mensajes-libres');
@@ -30,6 +31,7 @@ function crearCRM({db, save, client, dir, MessageMedia, libres, conectado, clien
   fs.mkdirSync(pdfDir,{recursive:true});
   for (const c of db.campanasLibres) if (c.programacion?.estado === 'Enviando') c.programacion.estado = 'Revisión';
   for (const q of crm.cotizaciones) if (q.envio?.estado === 'En proceso') q.envio.estado = 'Revisar envío';
+  const importacion=crearImportacion({db,save,client,conectado});
   const eventos=crearEventos({db,save,client,dir,MessageMedia,conectado,obtenerChat});
   save();
 
@@ -77,7 +79,7 @@ function crearCRM({db, save, client, dir, MessageMedia, libres, conectado, clien
   }
   function estado() {
     return { conectado:conectado(), config:crm.config, stats:estadisticas(),
-      clientes:clientes().map(c=>({telefono:c.telefono,nombre:c.nombre||'',estado:c.estado,autorizado:autorizado(c),etiquetas:c.etiquetas||[]})),
+      clientes:clientes().map(c=>({telefono:c.telefono,nombre:c.nombre||'',estado:c.estado,autorizado:autorizado(c),consentimientoPendiente:c.consentimientoPendiente===true,etiquetas:c.etiquetas||[]})),
       productos:crm.productos, faqs:crm.faqs, atencion:crm.atencion, eventos:eventos.estado(),
       cotizaciones:crm.cotizaciones.map(q=>({id:q.id,cliente:q.cliente,fecha:q.fecha,total:q.total,moneda:q.moneda,envio:q.envio?.estado||'Sin enviar'})),
       campanas:db.campanasLibres.map(c=>({nombre:c.nombre,fecha:c.fecha,programacion:c.programacion||null,archivo:c.archivo?.nombre||'',destinatarios:Object.values(c.destinatarios).length,
@@ -95,7 +97,8 @@ function crearCRM({db, save, client, dir, MessageMedia, libres, conectado, clien
     }
     c.nombre=limpiar(b.nombre,120);
     c.etiquetas=[...new Set(limpiar(b.etiquetas,300).split(',').map(x=>x.trim()).filter(Boolean))].slice(0,12);
-    if(b.baja===true){c.autorizado=false;c.estado='Baja';}
+    if(b.baja===true){c.autorizado=false;c.estado='Baja';delete c.consentimientoPendiente;}
+    else if(b.consentimiento===true&&c.consentimientoPendiente===true&&c.estado!=='Baja'){c.autorizado=true;delete c.consentimientoPendiente;c.fechaConsentimiento=ahora();}
     save();
   }
   function guardarProducto(b) {
@@ -250,7 +253,7 @@ function crearCRM({db, save, client, dir, MessageMedia, libres, conectado, clien
   }
   return {estado,guardarContacto,guardarProducto,guardarFAQ,guardarConfig,guardarAdjunto,crearCampana,cancelarCampana,
     generarReporte: tipo => tipo === "envios" ? libres.historial() : exportarAsistencia(),
-    revisarProgramadas, eventos, crearCotizacion,enviarCotizacion,atender,resolverAtencion,registrarAck,crm,pdfDir,obtenerChat,db,save};
+    revisarProgramadas, eventos, importacion, crearCotizacion,enviarCotizacion,atender,resolverAtencion,registrarAck,crm,pdfDir,obtenerChat,db,save};
 }
 
 function iniciarPanel(api,{password=process.env.CRM_PASSWORD,port=Number(process.env.CRM_PORT||3000)}={}) {
@@ -282,6 +285,7 @@ function iniciarPanel(api,{password=process.env.CRM_PASSWORD,port=Number(process
       if(req.method==='GET'&&estaticos[u.pathname]) {
         const [name,type]=estaticos[u.pathname];res.writeHead(200,{'Content-Type':type});return res.end(fs.readFileSync(path.join(web,name)));
       }
+      if(req.method==='GET'&&u.pathname==='/api/importacion') return json(res,api.importacion.estado());
       if(req.method==='GET'&&u.pathname==='/api/estado') return json(res,api.estado());
       const pdf=u.pathname.match(/^\/api\/pdf\/([a-f0-9-]{36})$/);
       if(req.method==='GET'&&pdf){
@@ -305,6 +309,19 @@ function iniciarPanel(api,{password=process.env.CRM_PASSWORD,port=Number(process
       const b=await leer(req);
       let resultado;
       switch(u.pathname){
+        case '/api/importacion/leer': resultado=await api.importacion.leer();break;
+        case '/api/importacion/guardar': {
+          if(b.evento&&b.consentimiento!==true)error('Confirma la autorización para agregar invitados.');
+          if(b.evento&&!api.eventos.estado().some(e=>e.id===b.evento&&e.estado==='Activo'))error('Selecciona un evento activo.');
+          resultado=api.importacion.guardar(b);
+          if(b.evento&&resultado.habilitados.length){
+            resultado.invitados=0;
+            for(let i=0;i<resultado.habilitados.length;i+=2000){const r=api.eventos.agregar({id:b.evento,numeros:resultado.habilitados.slice(i,i+2000).join(','),consentimiento:true});resultado.invitados+=r.total;}
+          }break;
+        }
+        case '/api/importacion/exportar': {
+          const f=await api.importacion.exportar(b);res.writeHead(200,{'Content-Type':f.tipo,'Content-Disposition':'attachment; filename="'+f.nombre+'"'});return res.end(f.data);
+        }
         case '/api/eventos/guardar': resultado=api.eventos.guardar(b);break;
         case '/api/eventos/invitados': resultado=api.eventos.agregar(b);break;
         case '/api/eventos/programar': resultado=api.eventos.programar(b);void api.eventos.revisar();break;
@@ -338,4 +355,5 @@ function iniciarPanel(api,{password=process.env.CRM_PASSWORD,port=Number(process
   return server;
 }
 module.exports={crearCRM,iniciarPanel};
+
 

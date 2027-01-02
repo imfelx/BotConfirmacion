@@ -4,6 +4,7 @@
 <aside class="sidebar"><div class="brand"><span class="brandmark">B</span><div><strong>BotCRM</strong><small>WhatsApp Business</small></div></div><nav>
 <button data-page="inicio" class="active">▦ <span>Resumen</span></button>
 <button data-page="contactos">♙ <span>Clientes</span></button>
+<button data-page="importacion">⇩ <span>Importar WhatsApp</span></button>
 <button data-page="eventos">◷ <span>Eventos</span></button>
 <button data-page="campanas">➤ <span>Campañas</span></button>
 <button data-page="productos">▤ <span>Catálogo</span></button>
@@ -23,7 +24,7 @@
 <section id="contactos" class="page" hidden>
 <div class="section-head"><div><h2>Clientes y grupos</h2><p>Gestiona contactos autorizados y asigna etiquetas como Mayorista o Instalador.</p></div><input id="search-contacts" placeholder="Buscar nombre, teléfono o etiqueta"></div>
 <article class="card"><h3 id="contact-title">Agregar o editar cliente</h3><form id="contact-form" class="fields">
-<label>Teléfono<input name="telefono" required placeholder="8095550100"></label><label>Nombre<input name="nombre" placeholder="Nombre del cliente"></label><label>Etiquetas<input name="etiquetas" placeholder="Mayorista, Instalador"></label><label class="check"><input type="checkbox" name="consentimiento"> Autorizó recibir mensajes (nuevos contactos)</label><label class="check"><input type="checkbox" name="baja"> Registrar baja definitiva</label><div class="actions"><button class="primary">Guardar cliente</button><button type="reset" class="secondary">Limpiar</button></div></form></article>
+<label>Teléfono<input name="telefono" required placeholder="8095550100"></label><label>Nombre<input name="nombre" placeholder="Nombre del cliente"></label><label>Etiquetas<input name="etiquetas" placeholder="Mayorista, Instalador"></label><label class="check"><input type="checkbox" name="consentimiento"> Autorizó recibir mensajes (contactos nuevos o pendientes)</label><label class="check"><input type="checkbox" name="baja"> Registrar baja definitiva</label><div class="actions"><button class="primary">Guardar cliente</button><button type="reset" class="secondary">Limpiar</button></div></form></article>
 <article class="card table-card"><div id="contacts-table"></div></article></section>
 <section id="campanas" class="page" hidden>
 <div class="section-head"><div><h2>Mensajes y campañas</h2><p>Envía contenido autorizado ahora o programa la fecha y hora.</p></div></div>
@@ -36,6 +37,16 @@
 <label class="check"><input type="checkbox" name="consentimiento" required> Los destinatarios autorizaron este contenido.</label>
 <button class="primary">Revisar y confirmar envío</button></form></article><article class="card preview-card"><h3>Vista previa</h3><div class="chat-preview"><div class="chat-bubble" id="message-preview">Tu mensaje aparecerá aquí.</div></div><dl><dt>Destinatarios elegibles</dt><dd id="audience-count">0</dd><dt>Archivo</dt><dd id="file-preview">Ninguno</dd><dt>Fecha</dt><dd id="date-preview">Ahora</dd></dl><p class="muted">El envío se registra por separado de las confirmaciones de asistencia.</p></article></div>
 <article class="card table-card"><h3>Historial y programación</h3><div id="campaign-table"></div></article>
+</section>
+<section id="importacion" class="page" hidden>
+<div class="section-head"><div><h2>Contactos de WhatsApp</h2><p>Obtén los números disponibles en tu agenda y conversaciones individuales. No se enviará ningún mensaje.</p></div><button id="import-read" class="primary">Leer WhatsApp</button></div>
+<article class="card"><div id="import-stats" class="muted">Haz clic en Leer WhatsApp con el bot conectado.</div>
+<div class="fields grid-fields"><label>Buscar<input id="import-search" placeholder="Nombre o número"></label><label>Origen<select id="import-source"><option value="">Todos</option><option value="agenda">Agenda</option><option value="chat">Conversaciones</option></select></label><label>Autorización<select id="import-consent-filter"><option value="">Todas</option><option value="si">Autorizados</option><option value="no">Sin autorización registrada</option></select></label></div>
+<div class="section-head"><span id="import-selection">0 seleccionados</span><div class="actions"><button id="import-all" class="secondary">Seleccionar todos los filtrados</button><button id="import-none" class="secondary">Quitar selección</button></div></div>
+<div id="import-table"></div><div class="actions"><button id="import-prev" class="secondary">Anterior</button><span id="import-page"></span><button id="import-next" class="secondary">Siguiente</button></div>
+</article>
+<div class="two"><article class="card"><h3>Guardar contactos seleccionados</h3><form id="import-save" class="fields"><label class="check"><input type="checkbox" name="consentimiento"> Tengo autorización expresa de los contactos seleccionados para recibir mensajes.</label><label>Agregar a un evento (opcional)<select name="evento" class="event-select"><option value="">No agregar a evento</option></select></label><p class="muted">Sin autorización, los nuevos contactos quedarán pendientes y no podrán recibir campañas ni invitaciones. Las bajas no se reactivan.</p><button class="primary">Guardar selección</button></form></article>
+<article class="card"><h3>Exportar seleccionados</h3><form id="import-export" class="fields"><label>Formato<select name="formato"><option value="xlsx">Excel (.xlsx)</option><option value="csv">CSV (.csv)</option><option value="txt">Solo números (.txt)</option></select></label><button class="primary">Descargar lista</button><p class="muted">Excel y CSV incluyen el estado de autorización. Los archivos son privados.</p></form></article></div>
 </section>
 <section id="eventos" class="page" hidden>
 <div class="section-head"><div><h2>Eventos e invitados</h2><p>Crea eventos independientes, programa invitaciones y registra la asistencia.</p></div></div>
@@ -59,4 +70,5 @@
 <article class="card settings"><form id="settings-form" class="fields"><label>Nombre de la empresa<input name="empresa" placeholder="Nombre comercial"></label><label>Moneda<select name="moneda"><option value="DOP">DOP — Peso dominicano</option><option value="USD">USD — Dólar</option><option value="EUR">EUR — Euro</option></select></label><label class="check"><input name="asistente" type="checkbox"> Activar asistente de catálogo, cotizaciones y preguntas frecuentes</label><button class="primary">Guardar configuración</button></form><div class="notice">Los envíos programados se ejecutan únicamente mientras el bot esté conectado. Mantén privado el puerto del panel.</div></article></section>
 </main>
 <script src="/app.js"></script></body></html>
+
 
