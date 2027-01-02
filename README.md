@@ -37,6 +37,15 @@ La opción 10 revisa hasta 100 mensajes entrantes accesibles por conversación, 
 
 La opción 11 activa la recuperación automática: revisa los casos existentes inmediatamente, al conectar de nuevo y cuando se registra una nueva respuesta ambigua; la opción 12 la pausa. No genera envíos por los casos recuperados. La opción 10 sigue disponible para revisar propuestas manualmente.
 
+## Mensajes libres
+Usa la opción 13 para enviar texto, imágenes, videos, audios y documentos a un grupo de clientes registrados y autorizados o a números específicos de ese registro. Importa contactos nuevos primero con la opción 1. El envío tiene un nombre: usa un nombre nuevo para un mensaje nuevo; si repites el nombre, solo se retoman partes pendientes del mismo envío.
+- Escribe un texto en la terminal o escribe ARCHIVO para leer datos/mensaje-libre.txt (multilínea).
+- Para adjuntar, guarda el archivo en datos/adjuntos y escribe su nombre, incluyendo extensión. Límite de esta aplicación: 20 MB por archivo. Las imágenes y videos compatibles incluyen texto como descripción; los documentos y audios con texto se envían en dos mensajes.
+- Revisa la vista previa y confirma que los destinatarios autorizaron ese contenido antes de escribir ENVIAR. No se contactan bajas. Comprueba también las solicitudes de baja recibidas mientras el bot estaba apagado.
+- El registro de estos envíos es independiente de la asistencia. Tras un envío libre, las respuestas nuevas de ese cliente no se interpretan como respuestas a la invitación anterior; BAJA continúa funcionando. La recuperación histórica de esa invitación se limita a los mensajes anteriores al primer envío libre.
+- La opción 14 muestra el historial y genera datos/envios-libres.xlsx. Los datos, textos y adjuntos están ignorados por Git; no publiques los archivos de clientes.
+- No se reintentan partes de resultado incierto. Verifica manualmente la entrega antes de repetirlas.
+
 ## Respuestas y protección
 - 1 / Sí: confirmado; 2 / No: no asistirá; BAJA: exclusión permanente en este registro. También reconoce opciones con texto adicional (por ejemplo, `1 sí iré`, `1 estaré allá`, `2 no podré asistir` y `Opción 1`). Evita confundir horas, fechas, teléfonos y opciones contradictorias.
 - Otras respuestas se marcan para revisión manual. No se reenvían mensajes a clientes existentes.
