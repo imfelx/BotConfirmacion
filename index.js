@@ -6,6 +6,7 @@ const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
 const qrcode = require('qrcode-terminal');
 const { numero, respuesta, textoMensaje } = require('./util');
 const { crearMensajesLibres, inicioModoLibre } = require('./mensajes-libres');
+const { crearCRM, iniciarPanel } = require('./crm');
 
 const root = __dirname;
 const dir = path.join(root, 'datos');
@@ -36,6 +37,11 @@ let exit = false;
 let colaSeguimiento = Promise.resolve();
 let colaRecuperacion = Promise.resolve();
 const libres = crearMensajesLibres({ db, save, ask, confirmar, clientes, conectado, obtenerChat, client, dir, MessageMedia, ExcelJS });
+const crmApi = crearCRM({db,save,client,dir,MessageMedia,libres,conectado,clientes,obtenerChat,exportarAsistencia:exportar});
+const panel = iniciarPanel(crmApi);
+const relojCRM = setInterval(() => crmApi.revisarProgramadas().catch(console.error), 15000);
+relojCRM.unref();
+client.on('message_ack', (m, ack) => crmApi.registrarAck(m, ack));
 
 async function importar() {
   const file = (await ask('Archivo [clientes.txt o clientes.xlsx]: ')).trim() || 'clientes.txt';
@@ -88,6 +94,7 @@ async function enviar() {
       save();
       const sent = await client.sendMessage(c.chatId, textoMensaje(plantilla, c.nombre));
       c.mensajeId = sent.id?._serialized || '';
+      if (Number.isInteger(sent.ack)) c.ack = sent.ack;
       if (c.estado === 'En proceso') c.estado = 'Pendiente de respuesta';
       c.envio = new Date().toISOString();
       save();
@@ -128,8 +135,10 @@ async function enviarRegistrado(c, { permitido, mensaje, registrar, etiqueta }) 
     registrar(registro);
     save();
     try {
-      await client.sendMessage(chatId, texto);
+      const enviado = await client.sendMessage(chatId, texto);
       registro.resultado = 'Enviado';
+      registro.mensajeId = enviado?.id?._serialized || '';
+      if (Number.isInteger(enviado?.ack)) registro.ack = enviado.ack;
       console.log(etiqueta + ' enviado:', c.telefono);
     } catch (error) {
       registro.resultado = 'Revisar envío';
@@ -372,6 +381,8 @@ async function menu() {
 async function cerrar() {
   if (exit) return;
   exit = true; ready = false; rl.close();
+  clearInterval(relojCRM);
+  if(panel) panel.close();
   await client.destroy().catch(() => {});
   process.exit(0);
 }
@@ -390,6 +401,7 @@ client.on('qr', qr => {
 client.on('ready', () => {
   ready = true;
   console.log('WhatsApp conectado.');
+  crmApi.revisarProgramadas().catch(console.error);
   if (db.autoRecuperacion) programarRecuperacion(true);
   if (!started) { started = true; menu().catch(console.error); }
 });
@@ -404,6 +416,7 @@ client.on('message', async m => {
       const contact = await m.getContact();
       c = db.clientes[numero(contact.number)];
     }
+    if (await crmApi.atender(m,c)) return;
     if (!c) return;
     const status = respuesta(m.body);
     if (c.estado === 'Baja') return;
@@ -427,4 +440,4 @@ client.on('message', async m => {
   } catch (e) { console.error('No se pudo registrar respuesta:', e.message); }
 });
 process.on('SIGINT', cerrar);
-client.initialize().catch(e => { console.error('No se pudo iniciar:', e.message); rl.close(); process.exitCode = 1; });
+client.initialize().catch(e => { console.error('No se pudo iniciar:', e.message); rl.close(); clearInterval(relojCRM); if(panel) panel.close(); process.exitCode = 1; });

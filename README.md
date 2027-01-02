@@ -56,3 +56,24 @@ Usa la opción 13 para enviar texto, imágenes, videos, audios y documentos a un
 - Prueba primero con tu propio número autorizado antes de enviar a clientes.
 
 `npm test` ejecuta pruebas unitarias sin conectarse a WhatsApp.
+
+## Panel web CRM (opcional)
+Detén el bot con la opción 5 antes de actualizar. Desde la misma carpeta de siempre:
+```bash
+git pull origin main
+read -rsp "Clave privada del panel (12 caracteres o más): " CRM_PASSWORD; echo
+export CRM_PASSWORD
+npm start
+```
+En Codespaces, abre la pestaña **Ports / Puertos**, agrega el puerto 3000 si no aparece y mantenlo **Private / Privado**. Abre la dirección reenviada e inicia sesión con usuario `admin` y tu clave. En local, abre http://127.0.0.1:3000. Sin clave válida, continúa disponible el menú de consola. No publiques el puerto ni compartas la contraseña.
+
+- **Inicio:** asistencia, estadísticas de campañas y descarga de reportes. Las lecturas y entregas dependen de los eventos de confirmación disponibles en WhatsApp; el historial antiguo puede no incluirlos.
+- **Clientes:** registra números y autorización, aplica etiquetas, identifica bajas y filtra los destinatarios. Conserva el registro previo. Los importados masivamente por la opción 1 también aparecerán en el panel.
+- **Campañas:** selecciona audiencia autorizada, escribe texto, adjunta un archivo y revisa los destinatarios antes de confirmar. Puedes programar una fecha; el bot y WhatsApp deben permanecer conectados. Una campaña vencida por más de una hora no se envía automáticamente. No se reintentan envíos inciertos.
+- **Catálogo:** agrega SKU, nombre, descripción, precio y stock; los datos se gestionan manualmente.
+- **Cotizaciones:** elige productos y cantidades, descarga el PDF o confirma el envío a un cliente autorizado. No descuenta inventario automáticamente.
+- **Asistente:** configura los datos de la empresa y preguntas frecuentes. Actívalo cuando esté listo. Reconoce MENU, CATALOGO, PRECIO SKU, COTIZAR SKU cantidad y ASESOR; responde con datos configurados, no inventa respuestas.
+- **Atención humana:** una solicitud de asesor pausa el asistente de esa conversación hasta que se resuelva desde el panel.
+- El CRM usa el mismo registro privado y mantiene los datos en `datos/`. No borres esa carpeta ni la sesión de WhatsApp; haz una copia privada antes de actualizaciones. No se suben datos de clientes a GitHub.
+
+Para producción 24/7, usa un servidor persistente: Codespaces puede suspenderse. El panel no sustituye la aplicación de WhatsApp para responder manualmente. Prueba con tu propio número antes de activar campañas o respuestas de clientes.

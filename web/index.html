@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BotCRM · WhatsApp Business</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<aside class="sidebar"><div class="brand"><span class="brandmark">B</span><div><strong>BotCRM</strong><small>WhatsApp Business</small></div></div><nav>
+<button data-page="inicio" class="active">▦ <span>Resumen</span></button>
+<button data-page="contactos">♙ <span>Clientes</span></button>
+<button data-page="campanas">➤ <span>Campañas</span></button>
+<button data-page="productos">▤ <span>Catálogo</span></button>
+<button data-page="cotizaciones">▧ <span>Cotizaciones</span></button>
+<button data-page="atencion">✦ <span>Atención</span></button>
+<button data-page="configuracion">⚙ <span>Configuración</span></button>
+</nav><div class="sidebar-note">Datos privados en tu Codespace</div></aside>
+<main>
+<header class="topbar"><div><small class="eyebrow">Panel comercial</small><h1 id="page-title">Resumen</h1></div><div class="header-actions"><span id="connection" class="pill">Conectando…</span><button id="refresh" class="secondary">Actualizar</button></div></header>
+<div id="alert" role="status" hidden></div>
+<section id="inicio" class="page">
+<div class="welcome"><div><h2 id="empresa-title">Tu centro de operaciones</h2><p>Gestiona tus clientes, mensajes y cotizaciones de WhatsApp desde un solo lugar.</p></div><button class="primary" data-go="campanas">Crear campaña</button></div>
+<div class="metrics" id="metrics"></div>
+<div class="two"><article class="card"><h2>Asistencia del evento</h2><div id="attendance"></div><a class="secondary link" href="/api/reportes?tipo=asistencia">Descargar Excel de asistencia</a></article><article class="card"><h2>Actividad de mensajes</h2><div id="delivery"></div><a class="secondary link" href="/api/reportes?tipo=envios">Descargar historial Excel</a></article></div>
+<article class="card"><h2>Campañas recientes</h2><div id="recent"></div></article>
+</section>
+<section id="contactos" class="page" hidden>
+<div class="section-head"><div><h2>Clientes y grupos</h2><p>Gestiona contactos autorizados y asigna etiquetas como Mayorista o Instalador.</p></div><input id="search-contacts" placeholder="Buscar nombre, teléfono o etiqueta"></div>
+<article class="card"><h3 id="contact-title">Agregar o editar cliente</h3><form id="contact-form" class="fields">
+<label>Teléfono<input name="telefono" required placeholder="8095550100"></label><label>Nombre<input name="nombre" placeholder="Nombre del cliente"></label><label>Etiquetas<input name="etiquetas" placeholder="Mayorista, Instalador"></label><label class="check"><input type="checkbox" name="consentimiento"> Autorizó recibir mensajes (nuevos contactos)</label><label class="check"><input type="checkbox" name="baja"> Registrar baja definitiva</label><div class="actions"><button class="primary">Guardar cliente</button><button type="reset" class="secondary">Limpiar</button></div></form></article>
+<article class="card table-card"><div id="contacts-table"></div></article></section>
+<section id="campanas" class="page" hidden>
+<div class="section-head"><div><h2>Mensajes y campañas</h2><p>Envía contenido autorizado ahora o programa la fecha y hora.</p></div></div>
+<div class="two"><article class="card"><h3>Nueva campaña</h3><form id="campaign-form" class="fields">
+<label>Nombre del envío<input name="nombre" required placeholder="Ej. Aviso de enero"></label>
+<label>Destinatarios<select name="grupo" id="audience"><option value="6">Números específicos</option><option value="7">Por etiqueta</option><option value="1">Todos los autorizados</option><option value="2">Confirmados</option><option value="3">No asistirán</option><option value="4">Pendientes o en revisión</option><option value="5">Por enviar</option></select></label>
+<label id="specific-row">Números separados por comas<textarea name="numeros" rows="2" placeholder="8095550100, 8295550101"></textarea></label><label id="tag-row" hidden>Etiqueta<input name="etiqueta" placeholder="Mayorista"></label>
+<label>Mensaje<textarea name="texto" rows="5" placeholder="Escribe tu mensaje. Usa {nombre} para personalizar."></textarea></label><label>Adjunto opcional<input name="archivo" type="file"><small>Imagen, video, audio o documento · máximo 20 MB.</small></label>
+<label>Programar fecha y hora (opcional)<input name="cuando" type="datetime-local"><small>Hora local de tu navegador. Vacío = enviar ahora.</small></label>
+<label class="check"><input type="checkbox" name="consentimiento" required> Los destinatarios autorizaron este contenido.</label>
+<button class="primary">Revisar y confirmar envío</button></form></article><article class="card preview-card"><h3>Vista previa</h3><div class="chat-preview"><div class="chat-bubble" id="message-preview">Tu mensaje aparecerá aquí.</div></div><dl><dt>Destinatarios elegibles</dt><dd id="audience-count">0</dd><dt>Archivo</dt><dd id="file-preview">Ninguno</dd><dt>Fecha</dt><dd id="date-preview">Ahora</dd></dl><p class="muted">El envío se registra por separado de las confirmaciones de asistencia.</p></article></div>
+<article class="card table-card"><h3>Historial y programación</h3><div id="campaign-table"></div></article>
+</section>
+<section id="productos" class="page" hidden><div class="section-head"><div><h2>Catálogo</h2><p>Registra los productos que el asistente puede consultar.</p></div><input id="search-products" placeholder="Buscar producto o SKU"></div>
+<article class="card"><h3>Agregar o editar producto</h3><form id="product-form" class="fields grid-fields"><label>SKU<input name="sku" required placeholder="CAM-001"></label><label>Nombre<input name="nombre" required></label><label>Categoría<input name="categoria"></label><label>Precio<input name="precio" type="number" min="0" step=".01" required></label><label>Existencias (opcional)<input name="stock" type="number" min="0" step="1"></label><label>Descripción<textarea name="descripcion" rows="2"></textarea></label><label class="check"><input type="checkbox" name="activo" checked> Disponible en catálogo</label><div class="actions"><button class="primary">Guardar producto</button><button class="secondary" type="reset">Limpiar</button></div></form></article>
+<article class="card table-card"><div id="products-table"></div></article></section>
+<section id="cotizaciones" class="page" hidden><div class="section-head"><div><h2>Cotizaciones PDF</h2><p>Precios del catálogo, cantidades y total calculado automáticamente.</p></div></div>
+<div class="two"><article class="card"><h3>Crear cotización</h3><form id="quote-form" class="fields"><label>Cliente<input name="cliente" placeholder="Nombre o empresa"></label><label>Teléfono<input name="telefono" placeholder="8095550100"></label><label>Productos (SKU,cantidad por línea)<textarea name="items" required rows="5" placeholder="CAM-001,2&#10;DVR-004,1"></textarea></label><label>Nota o condiciones<textarea name="nota" rows="3"></textarea></label><button class="primary">Generar PDF</button></form></article><article class="card"><h3>Productos disponibles</h3><div id="quote-products"></div></article></div>
+<article class="card table-card"><h3>Historial</h3><div id="quote-table"></div></article></section>
+<section id="atencion" class="page" hidden><div class="section-head"><div><h2>Atención al cliente</h2><p>Solicitudes de asesor y preguntas frecuentes configurables.</p></div><span id="assistant-badge" class="pill"></span></div>
+<article class="card"><h3>Solicitudes a vendedores</h3><div id="handoff-table"></div></article>
+<div class="two"><article class="card"><h3>Agregar respuesta frecuente</h3><form id="faq-form" class="fields"><input name="id" type="hidden"><label>Frases clave separadas por comas<input name="palabras" required placeholder="horario, horarios, a que hora abren"></label><label>Respuesta<textarea name="texto" rows="4" required></textarea></label><div class="actions"><button class="primary">Guardar respuesta</button><button type="reset" class="secondary">Limpiar</button></div></form></article><article class="card"><h3>Comandos de WhatsApp</h3><ul class="commands"><li><code>MENÚ</code> Muestra las opciones</li><li><code>CATÁLOGO</code> Lista los productos</li><li><code>PRECIO SKU</code> Consulta un producto</li><li><code>COTIZAR SKU 2</code> Genera y envía el PDF</li><li><code>ASESOR</code> Solicita atención humana</li></ul></article></div>
+<article class="card table-card"><h3>Preguntas frecuentes</h3><div id="faq-table"></div></article></section>
+<section id="configuracion" class="page" hidden><div class="section-head"><div><h2>Configuración</h2><p>Personaliza el nombre y comportamiento de tu empresa.</p></div></div>
+<article class="card settings"><form id="settings-form" class="fields"><label>Nombre de la empresa<input name="empresa" placeholder="Nombre comercial"></label><label>Moneda<select name="moneda"><option value="DOP">DOP — Peso dominicano</option><option value="USD">USD — Dólar</option><option value="EUR">EUR — Euro</option></select></label><label class="check"><input name="asistente" type="checkbox"> Activar asistente de catálogo, cotizaciones y preguntas frecuentes</label><button class="primary">Guardar configuración</button></form><div class="notice">Los envíos programados se ejecutan únicamente mientras el bot esté conectado. Mantén privado el puerto del panel.</div></article></section>
+</main>
+<script src="/app.js"></script></body></html>

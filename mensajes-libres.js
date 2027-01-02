@@ -76,7 +76,13 @@ function crearMensajesLibres(ctx) {
   recuperarInterrumpidos(campanas());
   save();
 
-  async function ejecutarCampana(campana, archivo) {
+  let colaCampanas = Promise.resolve();
+  function ejecutarCampana(campana, archivo) {
+    const tarea = colaCampanas.then(() => ejecutarCampanaInterna(campana, archivo));
+    colaCampanas = tarea.catch(console.error);
+    return tarea;
+  }
+  async function ejecutarCampanaInterna(campana, archivo) {
     for (const [telefono, registro] of Object.entries(campana.destinatarios)) {
       if (!conectado()) break;
       if (estadoRegistro(registro) !== 'Pendiente') continue;
@@ -105,15 +111,18 @@ function crearMensajesLibres(ctx) {
         save();
         try {
           const texto = textoMensaje(campana.texto, c.nombre);
+          let enviado;
           if (parte === 'texto') {
-            await client.sendMessage(chatId, texto);
+            enviado = await client.sendMessage(chatId, texto);
           } else {
             const opciones = archivo.tipo === 'visual'
               ? { caption: texto }
               : archivo.tipo === 'documento' ? { sendMediaAsDocument: true } : {};
-            await client.sendMessage(chatId, archivo.media, opciones);
+            enviado = await client.sendMessage(chatId, archivo.media, opciones);
           }
           registro.partes[parte] = 'Enviado';
+          if (enviado?.id?._serialized) (registro.ids ??= {})[parte] = enviado.id._serialized;
+          if (Number.isInteger(enviado?.ack)) (registro.acks ??= {})[parte] = enviado.ack;
           console.log('Enviado:', telefono, '—', parte);
         } catch (e) {
           registro.partes[parte] = 'Revisar envío';
@@ -131,6 +140,7 @@ function crearMensajesLibres(ctx) {
     let campana = campanas().find(x => x.nombre.toLowerCase() === nombre.toLowerCase());
     let archivo = null;
     if (campana) {
+      if (campana.programacion?.estado === 'Programada' || campana.programacion?.estado === 'Enviando' || campana.programacion?.estado === 'Cancelada') return console.log('Administra esta campaña desde el panel CRM.');
       if (campana.archivo) {
         archivo = prepararArchivo(carpeta, campana.archivo.nombre, MessageMedia);
         if (archivo.huella !== campana.archivo.huella) throw Error('El archivo cambió. Crea otro nombre de envío.');
