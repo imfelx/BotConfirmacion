@@ -30,7 +30,14 @@ function leerPlantilla(archivo, porDefecto) {
   if (!texto) throw new Error('El mensaje está vacío: ' + path.basename(archivo));
   return texto;
 }
-const client = new Client({ authStrategy: new LocalAuth({ dataPath: path.join(root, '.wwebjs_auth') }) });
+const client = new Client({
+  authStrategy: new LocalAuth({ dataPath: path.join(root, '.wwebjs_auth') }),
+  // Codespaces puede tardar más de 30 segundos en cargar WhatsApp Web.
+  authTimeoutMs: 120000,
+  puppeteer: { timeout: 120000, protocolTimeout: 180000 },
+  // Evita reutilizar una versión HTML antigua sin borrar la sesión vinculada.
+  webVersionCache: { type: 'none' }
+});
 let ready = false;
 let started = false;
 let exit = false;
@@ -398,6 +405,7 @@ client.on('qr', qr => {
   console.log('Escanea el QR en WhatsApp Business > Dispositivos vinculados > Vincular dispositivo');
   qrcode.generate(qr, { small: true });
 });
+client.on('authenticated', () => console.log('Sesión autenticada. Esperando sincronización de WhatsApp...'));
 client.on('ready', () => {
   ready = true;
   console.log('WhatsApp conectado.');
@@ -440,4 +448,14 @@ client.on('message', async m => {
   } catch (e) { console.error('No se pudo registrar respuesta:', e.message); }
 });
 process.on('SIGINT', cerrar);
-client.initialize().catch(e => { console.error('No se pudo iniciar:', e.message); rl.close(); clearInterval(relojCRM); if(panel) panel.close(); process.exitCode = 1; });
+console.log('Iniciando WhatsApp Web. La autenticación puede tardar hasta dos minutos...');
+client.initialize().catch(async e => {
+  console.error('No se pudo iniciar WhatsApp:', e?.message || String(e));
+  if (/timeout|exceeded/i.test(e?.message || String(e))) {
+    console.error('Verifica la conexión de Codespaces con WhatsApp Web y vuelve a ejecutar npm start. No borres datos/ ni .wwebjs_auth/.');
+  }
+  exit = true; ready = false;
+  rl.close(); clearInterval(relojCRM); if (panel) panel.close();
+  await client.destroy().catch(() => {});
+  process.exitCode = 1;
+});
