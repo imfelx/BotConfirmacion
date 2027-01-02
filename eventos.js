@@ -74,7 +74,7 @@ function crearEventos({db,save,client,dir,MessageMedia,conectado,obtenerChat,qrP
   const j={id:randomUUID(),tipo,fecha:new Date(cuando).toISOString(),estado:'Programada',texto:tipo==='invitacion'?e.mensaje:texto,archivo:tipo==='invitacion'?e.archivo:'',destinatarios:Object.fromEntries(lista.map(g=>[g.telefono,'Pendiente']))};
   e.trabajos.push(j);save();return {total:lista.length};
  }
- const instrucciones=e=>'\n\nResponde 1 '+e.codigo+' si asistirás o 2 '+e.codigo+' si no podrás asistir. También puedes responder directamente a esta invitación.\nPara dejar de recibir mensajes, responde BAJA.';
+ const instrucciones=e=>'\n\n*¿Nos acompañarás?*\n✅ *1 '+e.codigo+'* — Sí, asistiré.\n❌ *2 '+e.codigo+'* — No podré asistir.\n\nTambién puedes responder 1 o 2 citando la invitación original. Agradecemos mucho tu respuesta.\n\nSi no deseas recibir más mensajes, responde BAJA.';
  let busy=false;
  async function revisar(){
   if(busy||!conectado())return;busy=true;
@@ -91,7 +91,7 @@ function crearEventos({db,save,client,dir,MessageMedia,conectado,obtenerChat,qrP
     save();
     try{
      const chat=await obtenerChat(c);if(!chat)throw Error('Sin WhatsApp');
-     const txt=textoMensaje(j.texto,g.nombre)+'\n\n'+e.nombre+'\n'+new Date(e.fecha).toLocaleString('es-DO',{timeZone:'America/Santo_Domingo'})+(e.lugar?'\n'+e.lugar:'')+(j.tipo==='confirmados'?'':instrucciones(e));
+     const txt=textoMensaje(j.texto,g.nombre)+'\n\n📌 *'+e.nombre+'*\n📅 '+new Date(e.fecha).toLocaleString('es-DO',{timeZone:'America/Santo_Domingo'})+(e.lugar?'\n📍 '+e.lugar:'')+(j.tipo==='confirmados'?'':instrucciones(e));
      if(!allowed(c)){j.destinatarios[tel]='Omitido';if(j.tipo==='invitacion')g.invitacion.estado='Sin enviar';save();continue;}
      const a=j.archivo?prepararArchivo(path.join(dir,'adjuntos'),j.archivo,MessageMedia):null;
      const m=a?await client.sendMessage(chat,a.media,{caption:txt}):await client.sendMessage(chat,txt);
@@ -122,7 +122,7 @@ function crearEventos({db,save,client,dir,MessageMedia,conectado,obtenerChat,qrP
   g.estado=siguiente;g.fechaRespuesta=now();g.texto=cuerpo;
   if(siguiente==='Confirmado')g.ticket??=ticket();else delete g.ticket;
   save();
-  const txt=siguiente==='Confirmado'?'¡Gracias por confirmar tu asistencia a '+e.nombre+'!'+(e.ubicacion?'\nUbicación: '+e.ubicacion:'')+(e.qr?'\nCódigo de entrada: '+g.ticket:''):siguiente==='Lista de espera'?'El cupo de '+e.nombre+' está completo. Te registramos en lista de espera.':'Gracias por avisarnos sobre '+e.nombre+'.';
+  const txt=siguiente==='Confirmado'?'✅ *¡Asistencia confirmada!*\n\n¡Muchas gracias por confirmar tu participación en *'+e.nombre+'*! Nos alegra contar contigo.\n\n📅 '+new Date(e.fecha).toLocaleString('es-DO',{timeZone:'America/Santo_Domingo'})+(e.lugar?'\n📍 '+e.lugar:'')+(e.ubicacion?'\n🗺️ Cómo llegar: '+e.ubicacion:'')+(e.qr?'\n🎟️ Código de entrada: '+g.ticket+'\nPresenta tu código de entrada al llegar.':'')+'\n\n¡Te esperamos!':siguiente==='Lista de espera'?'⏳ *Lista de espera*\n\nGracias por tu interés en *'+e.nombre+'*. Por el momento, el cupo está completo. Tu solicitud quedó registrada, pero aún no tienes un espacio confirmado.':'❌ *Respuesta registrada*\n\nGracias por avisarnos que no podrás acompañarnos en *'+e.nombre+'*. Lamentamos que no puedas asistir y esperamos contar contigo en una próxima ocasión.\n\n¡Que tengas un excelente día!';
   try{
    if(e.qr&&siguiente==='Confirmado'){
     let png;try{png=await (qrPNG||((s)=>require('qrcode').toBuffer(s)))(g.ticket);}catch(err){console.error('QR de evento:',err.message);}
