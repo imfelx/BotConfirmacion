@@ -2,9 +2,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline/promises');
 const ExcelJS = require('exceljs');
-const { Client, LocalAuth } = require('whatsapp-web.js');
+const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
 const qrcode = require('qrcode-terminal');
 const { numero, respuesta, textoMensaje } = require('./util');
+const { crearMensajesLibres, inicioModoLibre } = require('./mensajes-libres');
 
 const root = __dirname;
 const dir = path.join(root, 'datos');
@@ -34,6 +35,7 @@ let started = false;
 let exit = false;
 let colaSeguimiento = Promise.resolve();
 let colaRecuperacion = Promise.resolve();
+const libres = crearMensajesLibres({ db, save, ask, confirmar, clientes, conectado, obtenerChat, client, dir, MessageMedia, ExcelJS });
 
 async function importar() {
   const file = (await ask('Archivo [clientes.txt o clientes.xlsx]: ')).trim() || 'clientes.txt';
@@ -221,8 +223,10 @@ function buscarRespuestaHistorica(mensajes, cliente) {
   const inicio = Date.parse(cliente.intento || cliente.envio);
   if (!Number.isFinite(inicio)) return null;
   const limite = Math.floor(inicio / 1000);
+  const finLibre = inicioModoLibre(cliente);
+  const fin = finLibre === null ? Infinity : Math.floor(finLibre / 1000);
   const ordenados = mensajes
-    .filter(m => m && !m.fromMe && Number.isFinite(m.timestamp) && m.timestamp >= limite &&
+    .filter(m => m && !m.fromMe && Number.isFinite(m.timestamp) && m.timestamp >= limite && m.timestamp < fin &&
       (m.type === 'chat' || !m.type))
     .sort((a, b) => a.timestamp - b.timestamp);
   let encontrada = null;
@@ -346,7 +350,9 @@ const opciones = {
   9: ['Pausar ubicación automática', () => pausar('autoUbicacion', 'Ubicación automática')],
   10: ['Recuperar confirmaciones desde historial (manual)', () => programarRecuperacion()],
   11: ['Activar recuperación automática', activarRecuperacion],
-  12: ['Pausar recuperación automática', () => pausar('autoRecuperacion', 'Recuperación automática')]
+  12: ['Pausar recuperación automática', () => pausar('autoRecuperacion', 'Recuperación automática')],
+  13: ['Enviar mensajes libres (texto, imagen, video, audio o documento)', libres.enviar],
+  14: ['Ver historial y exportar envíos libres', libres.historial]
 };
 async function menu() {
   while (conectado()) {
@@ -401,6 +407,7 @@ client.on('message', async m => {
     if (!c) return;
     const status = respuesta(m.body);
     if (c.estado === 'Baja') return;
+    if (status !== 'Baja' && inicioModoLibre(c) !== null) return;
     if (status !== 'Baja' && !c.envio && c.estado !== 'En proceso') return;
     if (status === 'Revisar respuesta' && mensajesSeguimiento[c.estado]) {
       // Un saludo, agradecimiento o pregunta posterior no invalida la asistencia registrada.
