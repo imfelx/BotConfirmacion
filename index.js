@@ -34,7 +34,7 @@ const client = new Client({
   authStrategy: new LocalAuth({ dataPath: path.join(root, '.wwebjs_auth') }),
   // Codespaces puede tardar más de 30 segundos en cargar WhatsApp Web.
   authTimeoutMs: 120000,
-  puppeteer: { timeout: 120000, protocolTimeout: 180000 },
+  puppeteer: { timeout: 120000, protocolTimeout: 180000, args: ['--disable-dev-shm-usage'] },
   // Evita reutilizar una versión HTML antigua sin borrar la sesión vinculada.
   webVersionCache: { type: 'none' }
 });
@@ -448,9 +448,38 @@ client.on('message', async m => {
   } catch (e) { console.error('No se pudo registrar respuesta:', e.message); }
 });
 process.on('SIGINT', cerrar);
+async function diagnosticarWhatsApp() {
+  const page = client.pupPage;
+  if (!page || page.isClosed()) return;
+  let timer;
+  try {
+    const info = await Promise.race([
+      page.evaluate(() => {
+        let socket = 'no disponible';
+        try { socket = window.require?.('WAWebSocketModel')?.Socket?.state || socket; } catch {}
+        return {
+          origen: location.origin,
+          documento: document.readyState,
+          versionWeb: window.Debug?.VERSION || 'no disponible',
+          estadoSocket: socket,
+          navegadorOnline: navigator.onLine
+        };
+      }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('sin respuesta del navegador')), 5000); })
+    ]);
+    console.log('Diagnóstico WhatsApp:', JSON.stringify(info));
+  } catch (err) { console.log('Diagnóstico WhatsApp:', err.message); }
+  finally { clearTimeout(timer); }
+}
+try { console.log('Versión whatsapp-web.js:', require('whatsapp-web.js/package.json').version); } catch {}
 console.log('Iniciando WhatsApp Web. La autenticación puede tardar hasta dos minutos...');
+const relojDiagnostico = setInterval(() => { if (!ready && !exit) diagnosticarWhatsApp(); }, 20000);
+relojDiagnostico.unref();
+client.once('ready', () => clearInterval(relojDiagnostico));
 client.initialize().catch(async e => {
-  console.error('No se pudo iniciar WhatsApp:', e?.message || String(e));
+  console.error('No se pudo iniciar WhatsApp:', e?.stack || e?.message || String(e));
+  clearInterval(relojDiagnostico);
+  await diagnosticarWhatsApp();
   if (/timeout|exceeded/i.test(e?.message || String(e))) {
     console.error('Verifica la conexión de Codespaces con WhatsApp Web y vuelve a ejecutar npm start. No borres datos/ ni .wwebjs_auth/.');
   }
