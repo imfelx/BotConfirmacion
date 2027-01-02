@@ -3,6 +3,7 @@ const path = require('node:path');
 const http = require('node:http');
 const { randomUUID, createHash, timingSafeEqual } = require('node:crypto');
 const { numero, respuesta } = require('./util');
+const { crearEventos } = require('./eventos');
 const { generarPDF } = require('./pdf-cotizacion');
 const { seleccionarDestinatarios, prepararArchivo, crearDestinatarios, estadoRegistro } = require('./mensajes-libres');
 
@@ -29,6 +30,7 @@ function crearCRM({db, save, client, dir, MessageMedia, libres, conectado, clien
   fs.mkdirSync(pdfDir,{recursive:true});
   for (const c of db.campanasLibres) if (c.programacion?.estado === 'Enviando') c.programacion.estado = 'Revisión';
   for (const q of crm.cotizaciones) if (q.envio?.estado === 'En proceso') q.envio.estado = 'Revisar envío';
+  const eventos=crearEventos({db,save,client,dir,MessageMedia,conectado,obtenerChat});
   save();
 
   function estadisticas() {
@@ -76,7 +78,7 @@ function crearCRM({db, save, client, dir, MessageMedia, libres, conectado, clien
   function estado() {
     return { conectado:conectado(), config:crm.config, stats:estadisticas(),
       clientes:clientes().map(c=>({telefono:c.telefono,nombre:c.nombre||'',estado:c.estado,autorizado:autorizado(c),etiquetas:c.etiquetas||[]})),
-      productos:crm.productos, faqs:crm.faqs, atencion:crm.atencion,
+      productos:crm.productos, faqs:crm.faqs, atencion:crm.atencion, eventos:eventos.estado(),
       cotizaciones:crm.cotizaciones.map(q=>({id:q.id,cliente:q.cliente,fecha:q.fecha,total:q.total,moneda:q.moneda,envio:q.envio?.estado||'Sin enviar'})),
       campanas:db.campanasLibres.map(c=>({nombre:c.nombre,fecha:c.fecha,programacion:c.programacion||null,archivo:c.archivo?.nombre||'',destinatarios:Object.values(c.destinatarios).length,
         estados:Object.values(c.destinatarios).reduce((a,r)=>{const s=estadoRegistro(r);a[s]=(a[s]||0)+1;return a;},{}),
@@ -207,6 +209,7 @@ function crearCRM({db, save, client, dir, MessageMedia, libres, conectado, clien
   const productoTexto=p=>p.sku+' · '+p.nombre+' — '+monto(p.precio,crm.config.moneda)+(p.stock===null?'':p.stock===0?' (sin existencia)':' (stock '+p.stock+')');
   async function atender(m,c) {
     if(!m?.from||m.fromMe||m.from.endsWith('@g.us')||m.from==='status@broadcast'||respuesta(m.body)==='Baja'||c?.estado==='Baja'||c?.autorizado===false) return false;
+    if(await eventos.atender(m,c))return true;
     const bloqueado=crm.atencion.find(a=>a.chat===m.from&&a.estado==='Pendiente');
     if(bloqueado) return true;
     if(!crm.config.asistente) return false;
@@ -247,7 +250,7 @@ function crearCRM({db, save, client, dir, MessageMedia, libres, conectado, clien
   }
   return {estado,guardarContacto,guardarProducto,guardarFAQ,guardarConfig,guardarAdjunto,crearCampana,cancelarCampana,
     generarReporte: tipo => tipo === "envios" ? libres.historial() : exportarAsistencia(),
-    revisarProgramadas,crearCotizacion,enviarCotizacion,atender,resolverAtencion,registrarAck,crm,pdfDir,obtenerChat,db,save};
+    revisarProgramadas, eventos, crearCotizacion,enviarCotizacion,atender,resolverAtencion,registrarAck,crm,pdfDir,obtenerChat,db,save};
 }
 
 function iniciarPanel(api,{password=process.env.CRM_PASSWORD,port=Number(process.env.CRM_PORT||3000)}={}) {
@@ -286,6 +289,10 @@ function iniciarPanel(api,{password=process.env.CRM_PASSWORD,port=Number(process
         const buffer=fs.readFileSync(path.join(api.pdfDir,pdf[1]+'.pdf'));
         res.writeHead(200,{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="cotizacion-'+pdf[1].slice(0,8)+'.pdf"'});return res.end(buffer);
       }
+      if(req.method==='GET'&&u.pathname==='/api/eventos/excel'){
+        const buffer=await api.eventos.excel(u.searchParams.get('id'));
+        res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename="evento.xlsx"'});return res.end(buffer);
+      }
       if(req.method==='GET'&&u.pathname==='/api/reportes'){
         const tipo=u.searchParams.get('tipo')==='envios'?'envios':'asistencia';
         await api.generarReporte(tipo);
@@ -298,6 +305,12 @@ function iniciarPanel(api,{password=process.env.CRM_PASSWORD,port=Number(process
       const b=await leer(req);
       let resultado;
       switch(u.pathname){
+        case '/api/eventos/guardar': resultado=api.eventos.guardar(b);break;
+        case '/api/eventos/invitados': resultado=api.eventos.agregar(b);break;
+        case '/api/eventos/programar': resultado=api.eventos.programar(b);void api.eventos.revisar();break;
+        case '/api/eventos/cancelar': api.eventos.cancelar(b);break;
+        case '/api/eventos/cerrar': api.eventos.cerrar(b);break;
+        case '/api/eventos/checkin': resultado=api.eventos.checkin(b);break;
         case '/api/contacto': api.guardarContacto(b);break;
         case '/api/producto': api.guardarProducto(b);break;
         case '/api/faq': api.guardarFAQ(b);break;
@@ -325,3 +338,4 @@ function iniciarPanel(api,{password=process.env.CRM_PASSWORD,port=Number(process
   return server;
 }
 module.exports={crearCRM,iniciarPanel};
+

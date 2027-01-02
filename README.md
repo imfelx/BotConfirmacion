@@ -77,3 +77,15 @@ En Codespaces, abre la pestaña **Ports / Puertos**, agrega el puerto 3000 si no
 - El CRM usa el mismo registro privado y mantiene los datos en `datos/`. No borres esa carpeta ni la sesión de WhatsApp; haz una copia privada antes de actualizaciones. No se suben datos de clientes a GitHub.
 
 Para producción 24/7, usa un servidor persistente: Codespaces puede suspenderse. El panel no sustituye la aplicación de WhatsApp para responder manualmente. Prueba con tu propio número antes de activar campañas o respuestas de clientes.
+
+
+## Eventos independientes
+En el panel aparece **Eventos**. La primera ejecución con esta versión crea el historial archivado **Fiesta navideña clientes y técnicos 2026**, copiando los estados del registro de asistencia anterior tal como existen en ese momento. No se inventa la fecha exacta ni se borra el registro original. Los contactos anteriores que no tienen datos suficientes conservan su estado anterior en el historial.
+
+1. Crea un evento con fecha y hora, mensaje, lugar y enlace HTTPS, cupo e imagen opcionales.
+2. Pega los números (uno por línea, separados por coma o punto y coma) o carga un TXT, confirma su autorización y agrégalos juntos. Hasta 2000 por importación; los duplicados y bajas se excluyen.
+3. Programa invitaciones, recordatorios para pendientes o mensajes para confirmados. Cada envío registra su resultado y no repite invitaciones inciertas. Se debe mantener el bot conectado; se vencen envíos con más de una hora de retraso.
+4. Cada invitación indica un código de evento (por ejemplo, EVXXXXXXXX). El cliente debe responder **1 código** o **2 código**, o responder citando la invitación; esto evita mezclar eventos simultáneos y el registro anterior.
+5. Al confirmar se envía agradecimiento, ubicación si está configurada y, si activaste la opción, QR individual con código de entrada. Si el cupo se llena, nuevas confirmaciones quedan en lista de espera (sin promoción automática). En Registro de entrada puedes pegar el código o usar un lector QR que introduzca el texto al campo.
+6. Consulta el detalle, descarga Excel por evento, cancela envíos pendientes o cierra el evento. El historial archivado es de solo lectura. Los nuevos eventos no sustituyen el menú de asistencia antiguo.
+7. Instala las dependencias con `npm install` después de actualizar. El QR utiliza el paquete qrcode. La recuperación histórica de respuestas del menú antiguo sigue siendo independiente; este módulo registra automáticamente las respuestas nuevas mientras está conectado.

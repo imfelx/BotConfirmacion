@@ -5,7 +5,7 @@
   "description": "Confirmación de asistencia para clientes de WhatsApp Business",
   "scripts": {
     "start": "node index.js",
-    "test": "node --test test.js mensajes-libres.test.js crm.test.js"
+    "test": "node --test test.js mensajes-libres.test.js crm.test.js eventos.test.js"
   },
   "engines": {
     "node": ">=22"
@@ -13,6 +13,7 @@
   "dependencies": {
     "whatsapp-web.js": "1.34.9-alpha.1",
     "qrcode-terminal": "^0.12.0",
-    "exceljs": "^4.4.0"
+    "exceljs": "^4.4.0",
+    "qrcode": "^1.5.4"
   }
 }

@@ -46,7 +46,8 @@ let colaRecuperacion = Promise.resolve();
 const libres = crearMensajesLibres({ db, save, ask, confirmar, clientes, conectado, obtenerChat, client, dir, MessageMedia, ExcelJS });
 const crmApi = crearCRM({db,save,client,dir,MessageMedia,libres,conectado,clientes,obtenerChat,exportarAsistencia:exportar});
 const panel = iniciarPanel(crmApi);
-const relojCRM = setInterval(() => crmApi.revisarProgramadas().catch(console.error), 15000);
+const revisarEnvios = async () => { await crmApi.revisarProgramadas(); await crmApi.eventos.revisar(); };
+const relojCRM = setInterval(() => revisarEnvios().catch(console.error), 15000);
 relojCRM.unref();
 client.on('message_ack', (m, ack) => crmApi.registrarAck(m, ack));
 
@@ -339,14 +340,14 @@ async function exportar() {
   s.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
   s.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF206D57' } };
   s.views = [{ state: 'frozen', ySplit: 1 }];
-  clientes().forEach(c => s.addRow({ ...c, seguimientoSi: c.seguimientos?.['Confirmado']?.resultado || '', seguimientoNo: c.seguimientos?.['No asistirá']?.resultado || '', ubicacion: c.ubicacionEnvio?.resultado || '' }));
+  clientes().filter(c=>!c.eventosSolo).forEach(c => s.addRow({ ...c, seguimientoSi: c.seguimientos?.['Confirmado']?.resultado || '', seguimientoNo: c.seguimientos?.['No asistirá']?.resultado || '', ubicacion: c.ubicacionEnvio?.resultado || '' }));
   const dest = path.join(dir, 'asistencia.xlsx');
   await book.xlsx.writeFile(dest);
   console.log('Reporte guardado:', dest);
 }
 function resumen() {
   const stats = {};
-  for (const c of clientes()) stats[c.estado] = (stats[c.estado] || 0) + 1;
+  for (const c of clientes().filter(c=>!c.eventosSolo)) stats[c.estado] = (stats[c.estado] || 0) + 1;
   console.table(stats);
 }
 function pausar(campo, nombre) {
@@ -409,7 +410,7 @@ client.on('authenticated', () => console.log('Sesión autenticada. Esperando sin
 client.on('ready', () => {
   ready = true;
   console.log('WhatsApp conectado.');
-  crmApi.revisarProgramadas().catch(console.error);
+  revisarEnvios().catch(console.error);
   if (db.autoRecuperacion) programarRecuperacion(true);
   if (!started) { started = true; menu().catch(console.error); }
 });
@@ -488,3 +489,4 @@ client.initialize().catch(async e => {
   await client.destroy().catch(() => {});
   process.exitCode = 1;
 });
+
